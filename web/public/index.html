@@ -171,3 +171,42 @@
   </div></section>
 
   <!-- basins (filled from /api/sites) -->
+  <section class="l-sec" id="basins" aria-labelledby="bs-t"><div class="l-in">
+    <p class="eyebrow"><span data-i18n="Cameroon pilot">Cameroon pilot</span> <span class="fr">projet pilote</span></p>
+    <h2 id="bs-t" data-i18n="Six basins. Sixteen water points. One map.">Six basins. Sixteen water points. One map.</h2>
+    <p class="lead" data-i18n="From the Wouri estuary in Douala to the shores of Lake Chad, the pilot covers Cameroon's coast, forests, highlands and Sahel. Status below is today's pilot snapshot.">From the Wouri estuary in Douala to the shores of Lake Chad, the pilot covers Cameroon's coast, forests, highlands and Sahel. Status below is today's pilot snapshot.</p>
+    <div class="l-basins" id="l-basins"></div>
+    <p class="hint" id="demo-note"></p>
+  </div></section>
+
+  <!-- technical -->
+  <section class="l-sec" id="tech" aria-labelledby="tc-t"><div class="l-in">
+    <p class="eyebrow"><span data-i18n="Technical">Technical</span> <span class="fr">technique</span></p>
+    <h2 id="tc-t" data-i18n="Under the hood.">Under the hood.</h2>
+    <p class="lead" data-i18n="One open pipeline, from pixels to a plain-language alert. Validated on rivers the model has never seen, because that is what deployment in a new country means.">One open pipeline, from pixels to a plain-language alert. Validated on rivers the model has never seen, because that is what deployment in a new country means.</p>
+    <div class="l-flow reveal"><ol>
+      <li><span class="fl-seal" data-icon="satellite"></span><b data-i18n="Satellite">Satellite</b><span>Landsat · Sentinel-2</span></li>
+      <li><span class="fl-seal" data-icon="cloud"></span><b data-i18n="Climate">Climate</b><span>TerraClimate · ERA5</span></li>
+      <li class="hot"><span class="fl-seal" data-icon="brain"></span><b data-i18n="Chemistry model">Chemistry model</b><span>XGBoost · GroupKFold</span></li>
+      <li><span class="fl-seal" data-icon="flask"></span><b data-i18n="Field tests">Field tests</b><span data-i18n="pH · turbidity · E. coli">pH · turbidity · E. coli</span></li>
+      <li class="hot"><span class="fl-seal" data-icon="shield"></span><b data-i18n="Safety Score">Safety Score</b><span data-i18n="explainable, rule-guarded">explainable, rule-guarded</span></li>
+      <li class="ink"><span class="fl-seal" data-icon="bell"></span><b data-i18n="Alerts">Alerts</b><span data-i18n="dashboard · SMS · radio">dashboard · SMS · radio</span></li>
+    </ol></div>
+    <div class="l-metrics" id="l-metrics"></div>
+    <div class="l-stack">
+      <div class="stack-card l-box reveal"><span class="badge-ring" data-icon="satellite"></span><h3 data-i18n="Earth observation">Earth observation</h3><p data-i18n="Spectral indices (MNDWI, NDTI, NDSSI, NDVI, chlorophyll) and climate interactions (water balance, runoff, soil wash).">Spectral indices (MNDWI, NDTI, NDSSI, NDVI, chlorophyll) and climate interactions (water balance, runoff, soil wash).</p><div class="chips"><span class="chip">pystac</span><span class="chip">rioxarray</span><span class="chip">openEO</span></div></div>
+      <div class="stack-card l-box reveal"><span class="badge-ring" data-icon="brain"></span><h3 data-i18n="Machine learning">Machine learning</h3><p data-i18n="Chemistry regression, 30-day quantile forecasts, IsolationForest anomaly detection and streamflow quantiles.">Chemistry regression, 30-day quantile forecasts, IsolationForest anomaly detection and streamflow quantiles.</p><div class="chips"><span class="chip">XGBoost</span><span class="chip">scikit-learn</span><span class="chip">Optuna</span></div></div>
+      <div class="stack-card l-box reveal"><span class="badge-ring" data-icon="scale"></span><h3 data-i18n="Decision layer">Decision layer</h3><p data-i18n="Transparent Water Quality Index, the JalMaji Safety Score, and a quota-and-incentive game for droughts.">Transparent Water Quality Index, the JalMaji Safety Score, and a quota-and-incentive game for droughts.</p><div class="chips"><span class="chip">WHO GDWQ</span><span class="chip">game theory</span></div></div>
+      <div class="stack-card l-box reveal"><span class="badge-ring" data-icon="chart"></span><h3 data-i18n="Intelligence API">Intelligence API</h3><p data-i18n="A typed FastAPI service with OpenAPI docs for predictions, scores, anomalies and allocation.">A typed FastAPI service with OpenAPI docs for predictions, scores, anomalies and allocation.</p><div class="chips"><span class="chip">FastAPI</span><span class="chip">Pydantic</span></div></div>
+      <div class="stack-card l-box reveal"><span class="badge-ring" data-icon="monitor"></span><h3 data-i18n="Web and phones">Web and phones</h3><p data-i18n="A no-build Node.js app: dashboard, offline Field Kit and Community Alerts, fully bilingual, light and dark.">A no-build Node.js app: dashboard, offline Field Kit and Community Alerts, fully bilingual, light and dark.</p><div class="chips"><span class="chip">Node.js</span><span class="chip">Express</span><span class="chip">SVG</span></div></div>
+      <div class="stack-card l-box reveal"><span class="badge-ring" data-icon="sms"></span><h3 data-i18n="Reaching people">Reaching people</h3><p data-i18n="Alerts written for SMS, WhatsApp and community radio, ready for Africa's Talking or Orange SMS APIs.">Alerts written for SMS, WhatsApp and community radio, ready for Africa's Talking or Orange SMS APIs.</p><div class="chips"><span class="chip">SMS</span><span class="chip">USSD</span><span class="chip">DHIS2</span></div></div>
+    </div>
+    <div class="l-princ reveal">
+      <div><b data-i18n="Grounded">Grounded</b><span data-i18n="Field tests outrank predictions">Field tests outrank predictions</span></div>
+      <div><b data-i18n="Honest">Honest</b><span data-i18n="Shows confidence and says when data is missing">Shows confidence and says when data is missing</span></div>
+      <div><b data-i18n="Cautious">Cautious</b><span data-i18n="Bacteria always trigger a boil warning">Bacteria always trigger a boil warning</span></div>
+      <div><b data-i18n="Local">Local</b><span data-i18n="English, French, and offline by default">English, French, and offline by default</span></div>
+    </div>
+  </div></section>
+
+  <!-- privacy -->
