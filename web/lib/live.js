@@ -186,3 +186,138 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
   }
 
   // ---------------------------------------------------------------- the whole pipeline for one point
+  async function assess(lat, lon, { fieldTests = [], name = null, sourceType = null, settlement = null, iso3 = null, onEvent = null } = {}) {
+    const emit = (e) => { try { onEvent?.(e); } catch { /* a closed stream must not break scoring */ } };
+    lat = +lat; lon = +lon;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw Object.assign(new Error('Bad coordinates'), { status: 400 });
+    const t0 = Date.now(), sources = [];
+    const run = async (id, label, fn) => {
+      const s = Date.now();
+      emit({ type: 'source', id, label, state: 'start' });
+      try { const v = await fn(); const r = { id, label, ok: true, ms: Date.now() - s }; sources.push(r); emit({ type: 'source', state: 'done', ...r }); return v; }
+      catch (e) { const r = { id, label, ok: false, ms: Date.now() - s, error: String(e.message || e).slice(0, 120) }; sources.push(r); emit({ type: 'source', state: 'done', ...r }); return null; }
+    };
+    emit({ type: 'stage', stage: 'sense' });
+    const place = iso3 ? { iso3, name: countryName(iso3) } : countryAt(lat, lon);
+    const surface = ['river', 'lake', 'reservoir', 'stream', 'canal'].includes(sourceType);
+    const snapDeg = surface ? 0.1 : sourceType ? 0 : 0.05;   // a spring or well uses its own cell
+    const cellP = snapToRiver(lat, lon, snapDeg).catch(() => ({ lat, lon, snapped_km: 0 }));
+    let cell = null; cellP.then((c) => { cell = c; });
+    const [arch, clim, wx, ens, rh, rf, ctry, news, floods] = await Promise.all([
+      run('era5', 'ERA5 climate reanalysis (Open-Meteo)', () => climateArchive(lat, lon)),
+      run('climatology', 'Rain climatology 2010–2024 (ERA5)', () => rainClimatology(lat, lon)),
+      run('weather', 'Recent rain + 16-day forecast (Open-Meteo)', () => weatherNow(lat, lon)),
+      run('ensemble', 'GFS 31-member rain ensemble', () => rainEnsemble(lat, lon)),
+      run('glofas_hist', 'GloFAS river discharge, 10 years', async () => { const c = await cellP; return riverHistory(c.lat, c.lon); }),
+      run('glofas_fc', 'GloFAS 30-day discharge forecast', async () => { const c = await cellP; return riverForecast(c.lat, c.lon); }),
+      run('worldbank_who', 'World Bank WDI + WHO GHO', () => country(place?.iso3)),
+      run('who_don', 'WHO Disease Outbreak News', () => outbreakNews()),
+      run('gdacs', 'GDACS flood alerts', () => floodAlerts()),
+    ]);
+    const today = iso(tick());
+
+    // rain: last 7 days observed vs the 2001–2024 normal for this time of year
+    let rain7d = null, rainNorm7d = null;
+    if (wx) { const i = wx.time.indexOf(today); if (i >= 7) rain7d = round(sum(wx.precipitation_sum.slice(i - 7, i))); }
+    if (clim) rainNorm7d = round(clim(doy(today)));
+
+    // river: today vs its own 10-year record
+    let river = null;
+    if (rh && rh.p50 != null && rh.p50 > 0.5) {
+      const i = rf ? rf.time.indexOf(today) : -1;
+      const nowQ = i >= 0 ? rf.river_discharge[i] : rh.recent.at(-1)?.[1];
+      const peak = rf ? Math.max(...rf.river_discharge_max.slice(Math.max(0, i)).filter((x) => x != null)) : null;
+      river = { discharge: round(nowQ), normal: round(rh.p50), flood_threshold: round(rh.p95), low_flow: round(rh.p10), crisis_flow: round(rh.p03),
+        cell: cell && { lat: round(cell.lat, 3), lon: round(cell.lon, 3), snapped_km: cell.snapped_km },
+        peak_30d: round(peak), forecast_7d: (() => { const j = i >= 0 ? i + 7 : -1; return rf && j >= 0 && j < rf.time.length
+          ? { date: rf.time[j], p25: round(rf.river_discharge_p25[j]), median: round(rf.river_discharge_median[j]), p75: round(rf.river_discharge_p75[j]) } : null; })(),
+        high_now: nowQ != null && nowQ > rh.p95, flood_ahead: peak != null && peak > rh.p99, low_now: nowQ != null && nowQ < rh.p10 };
+    }
+
+    // outbreaks: WHO news naming this country (water-borne, last 120 days) or cholera reported to WHO in the last 5 years
+    const cutoff = iso(addDays(tick(), -120));
+    const cname = place?.name || '';
+    const ctryNames = [cname, ctry?.name].filter(Boolean).map((s) => s.toLowerCase());
+    const localNews = (news || []).filter((n) => n.waterborne && n.date >= cutoff && ctryNames.some((c) => n.title.toLowerCase().includes(c)));
+    const recentCholera = ctry?.cholera_reported && ctry.cholera_reported.cases > 0 && ctry.cholera_reported.year >= tick().getUTCFullYear() - 5;
+    const outbreakSignal = localNews.length ? 0.75 : recentCholera ? 0.2 : (news && ctry ? 0 : null);
+
+    const nearFloods = (floods || []).map((f) => ({ ...f, km: Math.round(km(lat, lon, f.lat, f.lon)) })).filter((f) => f.km < 400).sort((a, b) => a.km - b.km);
+
+    emit({ type: 'stage', stage: 'predict', signals: { rain7d, rainNorm7d, river } });
+    // PREDICT: chemistry from the latest whole month of climate
+    const months = arch ? monthlyClimate(arch) : [];
+    const chemMonthly = months.map((m) => ({ month: m.month, ...chemistryFor(m) }));
+    const lastChem = chemMonthly.at(-1) || null;
+    const satWqi = lastChem ? wqiOf(lastChem.prediction) : null;
+
+    emit({ type: 'stage', stage: 'verify', chemistry: lastChem && { ...lastChem.prediction, credibility: lastChem.credibility, wqi: satWqi } });
+    // VERIFY: a recent community field test outranks every model
+    const ft = fieldTests.filter((r) => r.readings).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] || null;
+    const ftDays = ft ? Math.max(0, Math.floor((tick() - new Date(ft.created_at)) / D)) : null;
+    const ftUsable = ft && ftDays <= 30;
+    const ftWqi = ft ? wqiOf(ft.readings) : null;
+
+    // urban or rural sanitation when we know the settlement type, else the national figure
+    const sanRec = (settlement === 'urban' && ctry?.sanitation_urban) || (settlement === 'rural' && ctry?.sanitation_rural) || ctry?.sanitation_basic || null;
+    const sanitation = sanRec ? sanRec.value / 100 : null;
+    const anomaly = river ? (river.high_now || river.flood_ahead || nearFloods.some((f) => f.km < 150)) : (floods ? nearFloods.some((f) => f.km < 150) : null);
+    const inputs = { wqi: ftUsable && ftWqi.score != null ? ftWqi.score : satWqi?.score ?? null, ecoli: ftUsable ? ft.readings.ecoli_cfu_100ml ?? null : null,
+      rain7d, rainNorm7d, sanitation, outbreakSignal, anomaly, daysSinceTest: ft ? ftDays : null, sourceType };
+    const score = safetyScore(inputs);
+    emit({ type: 'stage', stage: 'act' });
+    if (outbreakSignal && score.drivers.some((d) => d.factor === 'outbreak')) {
+      const d = score.drivers.find((x) => x.factor === 'outbreak');
+      Object.assign(d, localNews.length
+        ? { en: 'WHO is reporting a water-borne outbreak in this country', fr: "L'OMS signale une épidémie d'origine hydrique dans ce pays" }
+        : { en: 'cholera reported in this country in recent years (WHO)', fr: 'choléra signalé dans ce pays ces dernières années (OMS)' });
+    }
+
+    // ACT: 16-day outlook — the same score with each ensemble member's rain and the river forecast
+    const forecast = [];
+    if (ens && wx) {
+      const obs = new Map(wx.time.map((t, i) => [t, wx.precipitation_sum[i] ?? 0]));
+      ens.time.forEach((t, di) => {
+        if (t <= today) return;
+        const totals = ens.members.map((m) => { let s = 0; for (let k = 0; k < 7; k++) { const dd = iso(addDays(new Date(`${t}T00:00:00Z`), -k)); const j = ens.time.indexOf(dd);
+          s += j >= 0 && dd > today ? (m[j] ?? 0) : (obs.get(dd) ?? 0); } return s; });
+        const norm = clim ? clim(doy(t)) : rainNorm7d;
+        const qi = rf ? rf.time.indexOf(t) : -1;
+        const qHigh = qi >= 0 && river ? rf.river_discharge_p75[qi] > rh.p95 : anomaly;
+        const at = (rain, anom) => safetyScore({ ...inputs, rain7d: rain, rainNorm7d: norm, anomaly: anom, daysSinceTest: ft ? ftDays + di : null }).score;
+        forecast.push({ date: t, p10: at(quantile(totals, 0.9), qHigh || anomaly), p50: at(quantile(totals, 0.5), qHigh), p90: at(quantile(totals, 0.1), false),
+          rain_p50: round(quantile(totals, 0.5)), rain_p90: round(quantile(totals, 0.9)) });
+      });
+    }
+
+    // history: the score week by week over the past year, rebuilt from observed rain, river and chemistry
+    const history = [];
+    if (arch && clim) {
+      const chemBy = new Map(chemMonthly.map((c) => [c.month, wqiOf(c.prediction).score]));
+      const qBy = rh ? new Map(rh.recent) : new Map();
+      for (let i = arch.time.length - 1; i >= 7 && history.length < 52; i -= 7) {
+        const t = arch.time[i], r7 = sum(arch.precipitation_sum.slice(i - 6, i + 1));
+        const q = qBy.get(t);
+        history.unshift({ week: t, rain_mm: round(r7), wqi: safetyScore({ ...inputs, ecoli: null, wqi: chemBy.get(t.slice(0, 7)) ?? inputs.wqi, rain7d: r7, rainNorm7d: clim(doy(t)),
+          anomaly: q != null && rh ? q > rh.p95 : null, daysSinceTest: null }).score });
+      }
+    }
+
+    const nearest = nearestTrainingSite(lat, lon, model);
+    const cred = lastChem?.credibility;
+    return {
+      lat, lon, name, as_of: new Date().toISOString(), country: place, generated_ms: Date.now() - t0,
+      score, inputs,
+      signals: { sanitation_used: sanRec ? { ...sanRec, scope: sanRec === ctry?.sanitation_basic ? 'national' : settlement } : null, source_type: sourceType, rain_7d_mm: rain7d, rain_norm_7d_mm: rainNorm7d, river, sanitation_basic: ctry?.sanitation_basic || null, water_basic: ctry?.water_basic || null,
+        water_safely_managed: ctry?.water_safe || null, open_defecation: ctry?.open_defecation || null, cholera_reported: ctry?.cholera_reported ?? null,
+        outbreak_news: localNews.slice(0, 5), floods_nearby: nearFloods.slice(0, 5),
+        field_test: ft ? { date: ft.created_at.slice(0, 10), days_ago: ftDays, readings: ft.readings, wqi: ftWqi, used: !!ftUsable } : null },
+      chemistry: lastChem ? { month: lastChem.month, ...lastChem.prediction, wqi: satWqi,
+        credibility: { ...cred, nearest_training_km: nearest.km, level: cred.support >= 0.55 && nearest.km < 800 ? 'high' : cred.support >= 0.35 ? 'medium' : 'low',
+          note: 'Spectral bands are not yet read live, so they use training medians; inputs outside the South African training range are listed.' } } : null,
+      chemistry_monthly: chemMonthly.slice(-12).map((c) => ({ month: c.month, ...Object.fromEntries(Object.entries(c.prediction).map(([k, v]) => [k, round(v, 1)])) })),
+      forecast, history,
+      sources,
+    };
+  }
+
