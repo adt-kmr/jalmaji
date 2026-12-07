@@ -1,0 +1,26 @@
+{
+  "name": "jalmaji-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "JalMaji web app: landing page, operations dashboard, Field Kit and Community Alerts (EN/FR).",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.1",
+    "animejs": "^5.0.0",
+    "express": "^4.21.2",
+    "i18n-iso-countries": "^7.14.0",
+    "three": "^0.187.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "license": "Apache-2.0"
+}
