@@ -140,3 +140,49 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
     for (const r of j[1] || []) if (r.value != null && r.countryiso3code) out[r.countryiso3code] = { value: r.value, year: +r.date };
     return out;
   }
+  async function country(iso3) {
+    if (!iso3) return null;
+    const res = { iso3, name: countryName(iso3) };
+    const got = await Promise.allSettled(Object.entries(WB).map(async ([k, code]) => [k, (await worldBankAll(code))[iso3] || null]));
+    for (const g of got) if (g.status === 'fulfilled') res[g.value[0]] = g.value[1];
+    try {
+      const j = await getJSON(`https://ghoapi.azureedge.net/api/CHOLERA_0000000001?$filter=SpatialDim%20eq%20'${iso3}'&$orderby=TimeDim%20desc&$top=1`, { ttl: 7 * D });
+      const r = j.value?.[0]; res.cholera_reported = r ? { year: r.TimeDim, cases: r.NumericValue } : null;
+    } catch { res.cholera_reported = undefined; }
+    return res;
+  }
+  async function outbreakNews() {   // WHO Disease Outbreak News, last 100 items; water-borne ones flagged
+    const j = await getJSON('https://www.who.int/api/news/diseaseoutbreaknews?sf_culture=en&$orderby=PublicationDateAndTime%20desc&$top=100&$select=Title,PublicationDateAndTime,UrlName', { ttl: 6 * H });
+    return (j.value || []).map((v) => ({ title: v.Title, date: (v.PublicationDateAndTime || '').slice(0, 10), url: `https://www.who.int/emergencies/disease-outbreak-news/item/${v.UrlName}`,
+      waterborne: WATERBORNE.test(v.Title || '') }));
+  }
+  async function floodAlerts() {   // GDACS: current orange/red flood alerts worldwide
+    const j = await getJSON('https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=FL&alertlevel=Orange;Red', { ttl: 3 * H });
+    return (j.features || []).map((f) => { const p = f.properties || {}, c = f.geometry?.coordinates || [];
+      return { name: p.name || p.eventname, country: p.country, level: p.alertlevel, from: (p.fromdate || '').slice(0, 10), to: (p.todate || '').slice(0, 10),
+        lat: +c[1], lon: +c[0], url: p.url?.report || null }; }).filter((e) => Number.isFinite(e.lat));
+  }
+
+  // ---------------------------------------------------------------- PREDICT: monthly climate -> chemistry
+  function monthlyClimate(daily) {
+    const by = new Map();
+    daily.time.forEach((t, i) => { const m = t.slice(0, 7); if (!by.has(m)) by.set(m, []); by.get(m).push(i); });
+    const rows = [];
+    for (const [m, idx] of by) {
+      if (idx.length < 25) continue;   // whole months only
+      const pick = (k) => idx.map((i) => daily[k][i]);
+      const vwc = mean(pick('soil_moisture_0_to_100cm_mean'));
+      // ERA5 -> TerraClimate bias correction (CAL), so live inputs sit on the scale the model was trained on
+      rows.push({ month: m, ppt: lin('ppt', sum(pick('precipitation_sum'))), pet: lin('pet', sum(pick('et0_fao_evapotranspiration'))),
+        tmax: lin('tmax', mean(pick('temperature_2m_max'))), tmin: lin('tmin', mean(pick('temperature_2m_min'))),
+        ws: lin('ws', mean(pick('wind_speed_10m_mean')) / 3.6),
+        soil: vwc == null ? null : CAL.soil.a * Math.max(0, vwc - CAL.soil.b) ** CAL.soil.p });
+    }
+    return rows;
+  }
+  function chemistryFor(row) {
+    const { prediction, credibility } = predict({ ppt: row.ppt, pet: row.pet, tmax: row.tmax, tmin: row.tmin, ws: row.ws, soil: row.soil }, model);
+    return { prediction, credibility };
+  }
+
+  // ---------------------------------------------------------------- the whole pipeline for one point
