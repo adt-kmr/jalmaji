@@ -163,3 +163,75 @@ function launch(m) {
       { k: 'call', fn: () => { s.scanning = false; scene.scanSite(m.site_id, false); m.surveyDone = true;
         feed('analyst', m.survey?.note || B('Survey done: sample point chosen.', 'Relevé terminé : point de prélèvement choisi.'), 'flag'); } }, ...homeLegs(s)];
   }
+  const w = sampler;
+  w.legs = [
+    { k: 'wait', dur: 45, ph: 'preflight' },
+    { k: 'call', fn: () => { scene.flashHub(w.hub); SND.takeoff(); feed('fleet', B(`${w.id} airborne from ${hubs.get(w.hub).name} to ${shortName(m.site.name)} (${Math.round(m.dist_km)} km).`, `${w.id} décolle de ${hubs.get(w.hub).name} vers ${shortName(m.site.name)} (${Math.round(m.dist_km)} km).`), 'info'); } },
+    { k: 'alt', to: ALT.sampler, rate: 4, ph: 'takeoff' },
+    { k: 'fly', to: site, ph: 'outbound' },
+    { k: 'call', fn: () => { if (m.useScout && !m.surveyDone) feed('fleet', B(`${w.id} holding at 120 m until ${m.useScout.id} picks the sample point.`, `${w.id} en attente à 120 m jusqu'à ce que ${m.useScout.id} choisisse le point de prélèvement.`), 'info', { quiet: true }); } },
+    { k: 'until', test: () => !m.useScout || m.surveyDone, ph: 'holding' },
+    { k: 'alt', to: 8, rate: 3, ph: 'descending' },
+    { k: 'call', fn: () => startDip(m, w) },
+    { k: 'winch', dir: 1, dur: 20, ph: 'winch' },
+    { k: 'wait', dur: 120, ph: 'sampling', onEnd: () => scene.ripple(m.site_id, false) },
+    { k: 'winch', dir: -1, dur: 25, ph: 'winch' },
+    { k: 'call', fn: () => dipDone(m, w) },
+    { k: 'alt', to: ALT.sampler, rate: 4, ph: 'climbing' },
+    { k: 'fly', to: w.home, ph: 'return' },
+    { k: 'call', fn: () => { m.release = true; } },
+    { k: 'alt', to: 0, rate: 3, ph: 'landing' },
+    { k: 'call', fn: () => { scene.flashHub(w.hub); scene.clearTrail(w.id); m.landed = true; if (m.link === 'store_forward' && m.result) feed('fleet', B(`${w.id} back in range: data uploaded.`, `${w.id} de retour à portée : données transmises.`)); stats.labs += m.labRouted ? 1 : 0; } },
+    { k: 'charge', ph: 'charging' },
+  ];
+}
+
+function startDip(m, w) {
+  m.t_dip = simMs; scene.ripple(m.site_id, true);
+  feed('fleet', B(`${w.id} hovering 8 m over the water at ${shortName(m.site.name)}: probe down, bottles filling.`, `${w.id} en vol stationnaire à 8 m au-dessus de l'eau à ${shortName(m.site.name)} : sonde descendue, flacons en remplissage.`), 'info', { quiet: true });
+  m.sampleP = api('/api/command/sample', { method: 'POST', body: { site_id: m.site_id, drone_id: w.id } }).then((r) => { m.result = r; }, (e) => { m.err = e.message; });
+  timers.push({ at: simMs + ASSAY_MIN * 60e3, fn: () => finalize(m) });
+}
+function dipDone(m, w) {
+  const go = () => {
+    if (!m.result) { feed('analyst', B(`No result from the on-board analyser (${m.err || 'timeout'}). Bottles kept for the lab.`, `Pas de résultat de l'analyseur embarqué (${m.err || 'délai'}). Flacons gardés pour le laboratoire.`), 'warn'); return; }
+    feed('analyst', m.result.explain[0], 'info');
+    feed('analyst', m.result.explain[2], m.result.agreement.agrees === false ? 'warn' : 'info', { quiet: true });
+    feed('analyst', B(`E. coli assay incubating on board: result in about ${ASSAY_MIN} min.`, `Test E. coli en incubation à bord : résultat dans environ ${ASSAY_MIN} min.`), 'info', { quiet: true });
+  };
+  if (m.result || m.err) go(); else m.sampleP.then(go);
+  if (m.link === 'store_forward') feed('fleet', B(`${w.id} out of radio range: results stored on board.`, `${w.id} hors de portée radio : résultats gardés à bord.`), 'info', { quiet: true });
+}
+function finalize(m) {
+  if (!m.result) { if (!m.err) timers.push({ at: simMs + 60e3, fn: () => finalize(m) }); return; }
+  const r = m.result; m.analysed = true; m.t_verdict = simMs;
+  feed('analyst', r.explain[1], r.readings.ecoli_cfu_100ml > 0 ? 'bad' : 'good');
+  feed('analyst', r.explain[3], ['boil', 'unsafe'].includes(r.after.level) ? 'bad' : 'good');
+  (['boil', 'unsafe'].includes(r.after.level) ? SND.bad : SND.good)();
+  scene.setLevel(m.site_id, r.after.level, true);
+  const s = sites.find((x) => x.id === m.site_id); if (s) { s.verified = r.after; }
+  respond(m);
+}
+
+function respond(m) {
+  const r = m.result, resp = r.response, site = m.site;
+  if (!resp.needs_approval) { feed('response', B(`${shortName(site.name)}: result recorded for the district; no public action needed.`, `${shortName(site.name)} : résultat enregistré pour le district ; aucune action publique.`), 'info'); m.done = true; return; }
+  const acts = resp.actions;
+  const doCourier = (a) => { if (a) dispatchCourier(m, a.tablets); };
+  const doLab = () => { m.labRouted = true; feed('response', B(`Sealed bottles from ${shortName(site.name)} routed to the regional reference lab (Centre Pasteur du Cameroun) for confirmation.`, `Flacons scellés de ${shortName(site.name)} envoyés au laboratoire de référence (Centre Pasteur du Cameroun) pour confirmation.`), 'info'); };
+  const doAdvisory = () => { stats.advisories++; feed('response', B(`Advisory issued for ${shortName(site.name)} (simulation: no SMS was sent). Draft: “${resp.sms.en}”`, `Avis émis pour ${shortName(site.name)} (simulation : aucun SMS envoyé). Texte : « ${resp.sms.fr} »`), 'decision'); };
+  const advisory = acts.find((a) => a.kind === 'advisory'), courier = acts.find((a) => a.kind === 'courier'), lab = acts.find((a) => a.kind === 'lab');
+  const body = [B(`Drone result: ${levelWord(r.after.level, 'en')} (Safety Score ${Math.round(r.before.score)} → ${Math.round(r.after.score)}).`, `Résultat drone : ${levelWord(r.after.level, 'fr')} (score ${Math.round(r.before.score)} → ${Math.round(r.after.score)}).`)];
+  if (auto) {
+    feed('response', B('Autonomous mode: delivery and lab routing approved automatically. A public warning still needs a person.', 'Mode autonome : livraison et laboratoire approuvés automatiquement. Un avis public demande toujours une personne.'), 'info');
+    doCourier(courier); doLab();
+    approval({ title: advisory.title, body, sms: resp.sms, onApprove: () => { doAdvisory(); feed('human', B('Approved the public advisory.', "Avis public approuvé."), 'decision'); m.done = true; },
+      onHold: () => { feed('human', B('Held the advisory: waiting for the lab.', "Avis suspendu : en attente du laboratoire."), 'warn'); m.done = true; } });
+  } else {
+    feed('response', B(`${shortName(site.name)} needs action. Proposal sent to the operator.`, `${shortName(site.name)} demande une action. Proposition envoyée à l'opérateur.`), 'decision');
+    approval({ title: advisory.title, body, sms: resp.sms, options: acts.map((a) => ({ key: a.kind, label: a.title })),
+      onApprove: (keys) => { feed('human', B(`Approved: ${keys.length} of ${acts.length} actions.`, `Approuvé : ${keys.length} actions sur ${acts.length}.`), 'decision');
+        if (keys.includes('advisory')) doAdvisory(); if (keys.includes('courier')) doCourier(courier); if (keys.includes('lab')) doLab(); m.done = true; },
+      onHold: () => { feed('human', B(`Held all actions for ${shortName(site.name)}.`, `Toutes les actions suspendues pour ${shortName(site.name)}.`), 'warn'); m.done = true; } });
+  }
+}
