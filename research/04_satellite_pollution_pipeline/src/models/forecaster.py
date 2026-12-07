@@ -272,3 +272,105 @@ def build_forecast_json(
     return []
 
 
+# ── Main ──────────────────────────────────────────────────────────────────────
+
+def main() -> None:
+    feat_path = DATA_PROCESSED / "waterly_features.parquet"
+    print(f"Loading {feat_path.name} …")
+    hourly = prepare_hourly(feat_path)
+    print(f"Hourly rows: {len(hourly)}  |  {hourly['timestamp'].min().date()} → {hourly['timestamp'].max().date()}")
+
+    # ── Prophet ───────────────────────────────────────────────────────────────
+    print("\n── Prophet ──────────────────────────────────────────────────────────")
+    prophet_result = run_prophet(hourly)
+
+    # ── XGBoost ───────────────────────────────────────────────────────────────
+    print("\n── XGBoost ──────────────────────────────────────────────────────────")
+    xgb_result = run_xgboost(hourly)
+
+    # Save XGBoost predictions
+    for horizon_name, pred_df in xgb_result["predictions"].items():
+        out = DATA_OUTPUTS / f"forecast_xgboost_{horizon_name}.parquet"
+        pred_df.to_parquet(out, index=False)
+
+    if prophet_result:
+        ff = prophet_result.get("future_forecast")
+        if ff is not None:
+            # rename a copy — do NOT mutate the original; build_forecast_json reads it later
+            ff.rename(columns={"ds": "timestamp", "yhat": "wqi_predicted",
+                                "yhat_lower": "wqi_lower", "yhat_upper": "wqi_upper"}) \
+              .to_parquet(DATA_OUTPUTS / "forecast_prophet.parquet", index=False)
+
+    # ── Metrics comparison ────────────────────────────────────────────────────
+    print("\n── Metrics comparison ───────────────────────────────────────────────")
+    all_metrics: dict = {}
+    if prophet_result:
+        all_metrics["prophet"] = prophet_result["metrics"]
+    all_metrics["xgboost"] = xgb_result["metrics"]
+
+    header = f"{'Model':<12}{'Horizon':<8}{'MAE':>8}{'RMSE':>8}{'MAPE%':>8}"
+    print(header)
+    print("─" * len(header))
+    for model_name, horizons in all_metrics.items():
+        for hor, m in horizons.items():
+            print(f"{model_name:<12}{hor:<8}{m['mae']:>8.2f}{m['rmse']:>8.2f}{m['mape']:>8.2f}")
+
+    # ── Pick winner (lowest 7d RMSE) ──────────────────────────────────────────
+    best_model = "xgboost"
+    best_rmse  = xgb_result["metrics"].get("7d", {}).get("rmse", float("inf"))
+    if prophet_result and "7d" in prophet_result["metrics"]:
+        p_rmse = prophet_result["metrics"]["7d"]["rmse"]
+        if p_rmse < best_rmse:
+            best_model = "prophet"
+            best_rmse  = p_rmse
+
+    print(f"\nWinner: {best_model.upper()} (7d RMSE = {best_rmse:.2f})")
+
+    # Save winner model
+    if best_model == "xgboost":
+        winner_model_obj = xgb_result["models"]["7d"]
+    else:
+        winner_model_obj = prophet_result["model"]
+
+    winner_path = DATA_OUTPUTS / "model_winner.pkl"
+    joblib.dump(winner_model_obj, winner_path)
+    print(f"Saved winner → {winner_path}")
+
+    # ── 30-day WQI forecast JSON (must run before Prophet df gets renamed) ──────
+    forecast_rows = build_forecast_json(prophet_result, xgb_result, hourly, best_model)
+
+    # ── Metrics JSON ──────────────────────────────────────────────────────────
+    metrics_out = {
+        "models": all_metrics,
+        "winner": best_model,
+        "winner_7d_rmse": round(best_rmse, 4),
+        "note": (
+            "30-day extrapolation is out-of-distribution for a 60-day training set. "
+            "Treat 30d predictions as directional estimates only."
+        ),
+    }
+    metrics_path = DATA_OUTPUTS / "forecast_metrics.json"
+    with metrics_path.open("w") as f:
+        json.dump(metrics_out, f, indent=2)
+    print(f"Saved metrics → {metrics_path}")
+    forecast_path = DATA_OUTPUTS / "wqi_forecast_30d.json"
+    with forecast_path.open("w") as f:
+        json.dump(forecast_rows, f, indent=2)
+    print(f"Saved 30d forecast → {forecast_path}  ({len(forecast_rows)} days)")
+
+    # ── Final summary ─────────────────────────────────────────────────────────
+    print("\n── Final summary ────────────────────────────────────────────────────")
+    print(f"  Winner model         : {best_model.upper()}")
+    print(f"  7-day forecast RMSE  : {best_rmse:.2f} WQI points")
+    if forecast_rows:
+        next7 = forecast_rows[:7]
+        avg7d = sum(r["wqi_predicted"] for r in next7) / len(next7)
+        risk7d = _risk(avg7d)
+        print(f"  7-day WQI outlook    : mean={avg7d:.1f}  risk='{risk7d}'")
+        print("  Next 7 days:")
+        for r in next7:
+            print(f"    {r['date']}  WQI={r['wqi_predicted']:6.1f}  [{r['risk_level']}]")
+
+
+if __name__ == "__main__":
+    main()
