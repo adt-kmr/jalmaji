@@ -321,3 +321,32 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
     };
   }
 
+  async function search(q) {   // place search (GeoNames via Open-Meteo)
+    const j = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`, { ttl: 7 * D });
+    return (j.results || []).map((r) => ({ name: r.name, admin1: r.admin1 || null, country: r.country || null, country_code: r.country_code, lat: r.latitude, lon: r.longitude, population: r.population || null }));
+  }
+
+  async function waterPoints(lat, lon, radius = 3000) {   // mapped water points from OpenStreetMap (Overpass, with mirrors)
+    const qry = `[out:json][timeout:20];(node[amenity=drinking_water](around:${radius},${lat},${lon});node[man_made=water_well](around:${radius},${lat},${lon});node[natural=spring](around:${radius},${lat},${lon});node[man_made=water_tap](around:${radius},${lat},${lon});node[amenity=water_point](around:${radius},${lat},${lon}););out 80;`;
+    let last;
+    for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter']) {
+      try {
+        const j = await getJSON(host, { method: 'POST', body: `data=${encodeURIComponent(qry)}`, headers: { 'content-type': 'application/x-www-form-urlencoded' }, ttl: 7 * D, timeoutMs: 25000 });
+        return (j.elements || []).map((e) => ({ id: e.id, lat: e.lat, lon: e.lon, kind: e.tags?.amenity || e.tags?.man_made || e.tags?.natural, name: e.tags?.name || null,
+          drinkable: e.tags?.drinking_water ?? null, km: round(km(lat, lon, e.lat, e.lon), 2) })).sort((a, b) => a.km - b.km);
+      } catch (e) { last = e; }
+    }
+    throw last;
+  }
+
+  async function world() {   // layers for the globe
+    const [basic, san, news, floods] = await Promise.allSettled([worldBankAll(WB.water_basic), worldBankAll(WB.sanitation_basic), outbreakNews(), floodAlerts()]);
+    const v = (p) => (p.status === 'fulfilled' ? p.value : null);
+    const byNum = (m) => m && Object.fromEntries(Object.entries(m).map(([k, x]) => [numericOf(k), { ...x, iso3: k }]).filter(([k]) => k));
+    return { water_basic: v(basic), sanitation_basic: v(san), water_basic_by_numeric: byNum(v(basic)), sanitation_by_numeric: byNum(v(san)), outbreaks: (v(news) || []).filter((n) => n.waterborne).slice(0, 30), floods: v(floods) || [],
+      train_sites: model.train_sites, model: { metrics: model.metrics.cv_by_location, n_train_rows: model.metrics.n_train_rows, importance: model.importance },
+      sources: { worldbank: basic.status === 'fulfilled', who_don: news.status === 'fulfilled', gdacs: floods.status === 'fulfilled' } };
+  }
+
+  return { assess, search, waterPoints, world, getJSON };
+}
