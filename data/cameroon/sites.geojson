@@ -1,0 +1,341 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.68,
+     4.07
+    ]
+   },
+   "properties": {
+    "id": "DLA-WOU",
+    "name": "Wouri estuary – Bonabéri",
+    "city": "Douala",
+    "region": "Littoral",
+    "basin": "Wouri",
+    "source_type": "river",
+    "population_served": 420000,
+    "level": "safe",
+    "score": 89.3
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.71,
+     4.04
+    ]
+   },
+   "properties": {
+    "id": "DLA-MBO",
+    "name": "Mboppi stream – New Bell",
+    "city": "Douala",
+    "region": "Littoral",
+    "basin": "Wouri",
+    "source_type": "spring",
+    "population_served": 180000,
+    "level": "safe",
+    "score": 85.1
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     10.13,
+     3.8
+    ]
+   },
+   "properties": {
+    "id": "EDE-SAN",
+    "name": "Sanaga River – Edéa",
+    "city": "Edéa",
+    "region": "Littoral",
+    "basin": "Sanaga",
+    "source_type": "river",
+    "population_served": 95000,
+    "level": "boil",
+    "score": 46.5
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.45,
+     3.87
+    ]
+   },
+   "properties": {
+    "id": "YAO-MEF",
+    "name": "Mefou River – Nkolbisson",
+    "city": "Yaoundé",
+    "region": "Centre",
+    "basin": "Nyong",
+    "source_type": "river",
+    "population_served": 310000,
+    "level": "boil",
+    "score": 54.3
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.5,
+     3.52
+    ]
+   },
+   "properties": {
+    "id": "MBA-NYO",
+    "name": "Nyong River – Mbalmayo",
+    "city": "Mbalmayo",
+    "region": "Centre",
+    "basin": "Nyong",
+    "source_type": "river",
+    "population_served": 60000,
+    "level": "boil",
+    "score": 53.8
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.91,
+     2.95
+    ]
+   },
+   "properties": {
+    "id": "KRI-LOB",
+    "name": "Lobé River – Kribi",
+    "city": "Kribi",
+    "region": "South",
+    "basin": "Lobé",
+    "source_type": "river",
+    "population_served": 70000,
+    "level": "boil",
+    "score": 61.4
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.2,
+     4.02
+    ]
+   },
+   "properties": {
+    "id": "LIM-CHP",
+    "name": "Coastal springs – Limbe",
+    "city": "Limbe",
+    "region": "South-West",
+    "basin": "Coastal",
+    "source_type": "spring",
+    "population_served": 85000,
+    "level": "safe",
+    "score": 92.8
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     10.15,
+     5.96
+    ]
+   },
+   "properties": {
+    "id": "BAM-MEZ",
+    "name": "Mezam River – Bamenda",
+    "city": "Bamenda",
+    "region": "North-West",
+    "basin": "Cross",
+    "source_type": "river",
+    "population_served": 150000,
+    "level": "safe",
+    "score": 90.1
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     10.42,
+     5.48
+    ]
+   },
+   "properties": {
+    "id": "BAF-NOU",
+    "name": "Noun valley – Bafoussam",
+    "city": "Bafoussam",
+    "region": "West",
+    "basin": "Sanaga",
+    "source_type": "reservoir",
+    "population_served": 120000,
+    "level": "boil",
+    "score": 62.7
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     13.68,
+     4.58
+    ]
+   },
+   "properties": {
+    "id": "BER-LOM",
+    "name": "Lom River – Bertoua",
+    "city": "Bertoua",
+    "region": "East",
+    "basin": "Sanaga",
+    "source_type": "river",
+    "population_served": 80000,
+    "level": "boil",
+    "score": 59.4
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     13.58,
+     7.32
+    ]
+   },
+   "properties": {
+    "id": "NGA-VIN",
+    "name": "Vina River – Ngaoundéré",
+    "city": "Ngaoundéré",
+    "region": "Adamawa",
+    "basin": "Benue",
+    "source_type": "river",
+    "population_served": 110000,
+    "level": "boil",
+    "score": 60.9
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     13.4,
+     9.3
+    ]
+   },
+   "properties": {
+    "id": "GAR-BEN",
+    "name": "Benue River – Garoua",
+    "city": "Garoua",
+    "region": "North",
+    "basin": "Benue",
+    "source_type": "river",
+    "population_served": 200000,
+    "level": "safe",
+    "score": 85.3
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     13.73,
+     9.06
+    ]
+   },
+   "properties": {
+    "id": "LAG-RES",
+    "name": "Lagdo reservoir",
+    "city": "Lagdo",
+    "region": "North",
+    "basin": "Benue",
+    "source_type": "reservoir",
+    "population_served": 45000,
+    "level": "safe",
+    "score": 86.4
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     14.32,
+     10.59
+    ]
+   },
+   "properties": {
+    "id": "MAR-TSA",
+    "name": "Mayo Tsanaga – Maroua",
+    "city": "Maroua",
+    "region": "Far North",
+    "basin": "Lake Chad",
+    "source_type": "river",
+    "population_served": 190000,
+    "level": "unsafe",
+    "score": 56.5
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     15.03,
+     12.08
+    ]
+   },
+   "properties": {
+    "id": "KOU-LOG",
+    "name": "Logone River – Kousséri",
+    "city": "Kousséri",
+    "region": "Far North",
+    "basin": "Lake Chad",
+    "source_type": "river",
+    "population_served": 110000,
+    "level": "safe",
+    "score": 84.1
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     14.56,
+     12.77
+    ]
+   },
+   "properties": {
+    "id": "BLA-LCH",
+    "name": "Lake Chad shore – Blangoua",
+    "city": "Blangoua",
+    "region": "Far North",
+    "basin": "Lake Chad",
+    "source_type": "lake",
+    "population_served": 35000,
+    "level": "unsafe",
+    "score": 53.0
+   }
+  }
+ ]
+}
