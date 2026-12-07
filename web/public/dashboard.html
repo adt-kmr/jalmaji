@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b7285">
+<title data-i18n-title="JalMaji · Operations Dashboard">JalMaji · Operations Dashboard</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"></head>
+<body class="dash"><a class="skip" href="#app" data-i18n="Skip to content">Skip to content</a>
+<header class="top"><a href="/" class="brand">JalMaji <span class="tag" data-i18n="Operations">Operations</span></a>
+  <nav class="l-nav" aria-label="Main"><a href="/explore" data-i18n="Explore">Explore</a><a href="/call" data-i18n="Call">Call</a><a href="/command" data-i18n="Command">Command</a><a href="/dashboard" aria-current="page" data-i18n="Dashboard">Dashboard</a><a href="/field" data-i18n="Field Kit">Field Kit</a><a href="/alerts" data-i18n="Community Alerts">Community Alerts</a></nav></header>
+<main id="app" class="wrap" tabindex="-1">
+  <section class="hero" aria-labelledby="h1">
+    <p class="eyebrow"><span data-i18n="Cameroon pilot">Cameroon pilot</span> <span class="fr">tableau de bord</span></p>
+    <h1 id="h1" data-i18n="Operations Dashboard">Operations Dashboard</h1>
+    <p id="asof" class="hint"></p>
+    <div class="stats" id="stats"></div>
+  </section>
+  <p class="notice warn" id="disclaimer" hidden></p>
+  <div class="dash-grid">
+    <div>
+      <section class="card map-card" aria-labelledby="map-t">
+        <h2 class="panel-title" id="map-t"><span data-i18n="Water points">Water points</span> <span class="hint" data-i18n="(schematic map, click a point)">(schematic map, click a point)</span></h2>
+        <div id="map"></div>
+        <div class="legend" id="legend"></div>
+      </section>
+      <section class="card" aria-labelledby="tbl-t">
+        <div class="row sp"><h2 class="panel-title" id="tbl-t" data-i18n="All sites">All sites</h2>
+          <label class="sr" for="filter" data-i18n="Filter by status">Filter by status</label>
+          <select id="filter" style="width:auto"><option value="" data-i18n="All statuses">All statuses</option><option value="unsafe" data-i18n="Unsafe">Unsafe</option><option value="boil" data-i18n="Boil first">Boil first</option><option value="caution" data-i18n="Caution">Caution</option><option value="safe" data-i18n="Safe">Safe</option></select></div>
+        <div class="scroll"><table class="site-table"><thead><tr><th data-i18n="Site">Site</th><th data-i18n="Region">Region</th><th data-i18n="Score">Score</th><th data-i18n="Status">Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+      </section>
+    </div>
+    <section class="card" id="detail" aria-live="polite"></section>
+  </div>
+  <div class="grid">
+    <section class="card" aria-labelledby="al-t"><h2 class="panel-title" id="al-t" data-i18n="Active alerts">Active alerts</h2><div id="alerts"></div></section>
+    <section class="card" aria-labelledby="feed-t"><h2 class="panel-title" id="feed-t" data-i18n="Latest from the field">Latest from the field</h2><div id="feed"></div></section>
+  </div>
+</main>
+<div id="live" class="sr" role="status" aria-live="polite"></div><script type="module" src="/dashboard.js"></script></body></html>
