@@ -229,3 +229,108 @@ from src.config import WATERLY_PARQUET, MPWIK_MEASUREMENTS_PARQUET, MPWIK_SAMPLE
 OUT_DIR = Path.cwd().parent / "data" / "outputs" / "exploration"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
+sns.set_theme(style="whitegrid", palette="tab10", font_scale=1.1)
+COLORS = sns.color_palette("tab10")
+
+def save_fig(fig, name):
+    fig.savefig(OUT_DIR / name, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  → {name}")
+"""))
+
+# ── Load data ─────────────────────────────────────────────────────────────────
+cells.append(new_markdown_cell("## 1. Load Data"))
+
+cells.append(new_code_cell("""\
+waterly = pd.read_parquet(WATERLY_PARQUET)
+meas    = pd.read_parquet(MPWIK_MEASUREMENTS_PARQUET)
+samp    = pd.read_parquet(MPWIK_SAMPLES_PARQUET)
+
+print(f"Waterly:      {len(waterly):>7,} rows  |  {waterly['timestamp'].min().date()} → {waterly['timestamp'].max().date()}")
+print(f"MPWiK meas:   {len(meas):>7,} rows  |  {meas['timestamp'].min().date()} → {meas['timestamp'].max().date()}")
+print(f"MPWiK samples:{len(samp):>7,} rows  |  {samp['timestamp'].min().date()} → {samp['timestamp'].max().date()}")
+"""))
+
+# ── Waterly summary ───────────────────────────────────────────────────────────
+cells.append(new_markdown_cell("## 2. Waterly Buoy — Summary Statistics"))
+
+cells.append(new_code_cell("waterly.describe().round(3)"))
+
+cells.append(new_code_cell("""\
+print("Null counts:")
+print(waterly.isnull().sum().to_string())
+"""))
+
+cells.append(new_markdown_cell(f"""\
+**Observations:**
+- {stats['waterly_rows']:,} readings at 5-minute resolution over ~2 months (Aug 17 – Oct 16 2024).
+- WQI minimum was **{stats['wqi_min']:.1f}** recorded at `{stats['wqi_min_t']}`, suggesting a brief water-quality episode.
+- Dissolved oxygen dropped to **{stats['do_min']:.2f} mg/L** on `{stats['do_min_t'][:10]}`, which is below the 5 mg/L critical threshold for aquatic life.
+- Only 2 null WQI values in the full dataset — sensor dropout is negligible.\
+"""))
+
+# ── MPWiK meas summary ────────────────────────────────────────────────────────
+cells.append(new_markdown_cell("## 3. MPWiK Continuous Measurements — Summary Statistics"))
+
+cells.append(new_code_cell("""\
+meas.groupby(["station", "parameter"])["value"].describe().round(4)
+"""))
+
+cells.append(new_code_cell("""\
+print("Null counts:")
+print(meas.isnull().sum().to_string())
+"""))
+
+cells.append(new_markdown_cell(f"""\
+**Observations:**
+- {stats['meas_rows']:,} readings covering **2024–2025** across two stations: *Oława-Stacja* and *Oława-Śluza*.
+- Parameters: `dissolved_oxygen` (mgO2/L), `turbidity` (NTU), `absorbance` (1/m), `toc` (mgC/l).
+- Maximum turbidity observed: **{stats['turb_max']:.1f} NTU** at `{stats['turb_max_t']}` — likely tied to a flood or storm event.
+- Zero null values — continuous sensors recorded without interruption.\
+"""))
+
+# ── MPWiK samples summary ─────────────────────────────────────────────────────
+cells.append(new_markdown_cell("## 4. MPWiK Laboratory Samples — Summary Statistics"))
+
+cells.append(new_code_cell("""\
+samp.groupby("parameter")["value"].describe().round(3)
+"""))
+
+cells.append(new_code_cell("""\
+print("Locations:")
+for loc in sorted(samp["location"].unique()):
+    n = len(samp[samp["location"] == loc])
+    print(f"  {n:4d}  {loc}")
+"""))
+
+cells.append(new_markdown_cell("""\
+**Observations:**
+- 9 sampling locations on the Oława and Nysa Kłodzka rivers.
+- Monthly grab samples — much lower temporal resolution than the continuous sensors.
+- Parameters are in Polish (to be mapped in the features step); key ones include dissolved oxygen (*Tlen rozpuszczony*), turbidity (*Mętność*), TOC (*Ogólny węgiel organiczny*).\
+"""))
+
+# ── Plot 1: WQI ───────────────────────────────────────────────────────────────
+cells.append(new_markdown_cell("## 5. Time-Series Plots\n### 5.1 Waterly WQI"))
+
+cells.append(new_code_cell("""\
+fig, ax = plt.subplots(figsize=(14, 4))
+ax.plot(waterly["timestamp"], waterly["wqi"], color=COLORS[0], linewidth=0.9, alpha=0.85, label="WQI")
+roll = waterly.set_index("timestamp")["wqi"].rolling("24h").mean()
+ax.plot(roll.index, roll.values, color=COLORS[1], linewidth=2, label="24h rolling mean")
+ax.axhline(150, color="red", linestyle="--", linewidth=1, alpha=0.6, label="WQI = 150 threshold")
+ax.set_title("Waterly WQI — Oława River Buoy (Aug–Oct 2024)", fontsize=14, fontweight="bold")
+ax.set_xlabel("Date"); ax.set_ylabel("WQI (higher = better)")
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+ax.xaxis.set_major_locator(mdates.WeekdayLocator(byweekday=0))
+plt.xticks(rotation=25); ax.legend(framealpha=0.9); fig.tight_layout()
+save_fig(fig, "01_waterly_wqi.png")
+"""))
+
+cells.append(new_markdown_cell(f"""\
+**WQI observations:**
+- WQI generally stays above 150 (good quality band) throughout the monitoring window.
+- A notable dip to **{stats['wqi_min']:.0f}** occurs around `{stats['wqi_min_t'][:10]}` — worth cross-referencing with precipitation or upstream discharge data.
+- The downward trend in late September/October may reflect cooler temperatures reducing biological activity.\
+"""))
+
