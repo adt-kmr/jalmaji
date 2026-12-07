@@ -6,8 +6,9 @@
 //     code + #   check a pilot water point by its code on the keypad (DLA-WOU = 352968, as on any phone)
 //     0          check the place you are calling from (live, any point on Earth)
 //     7          report a problem at a water point
-//   verdict -> 1 repeat · 2 SMS · 3 report a problem here · 0 main menu
+//   verdict -> 1 repeat · 2 SMS · 3 report a problem here · 4 what to do with this water · 0 main menu
 import { randomUUID } from 'node:crypto';
+import { guidance } from './guide.js';
 
 const T9 = { A: 2, B: 2, C: 2, D: 3, E: 3, F: 3, G: 4, H: 4, I: 4, J: 5, K: 5, L: 5, M: 6, N: 6, O: 6, P: 7, Q: 7, R: 7, S: 7, T: 8, U: 8, V: 8, W: 9, X: 9, Y: 9, Z: 9 };
 export const keypadCode = (id) => id.replace(/[^A-Z]/gi, '').toUpperCase().split('').map((c) => T9[c]).join('');
@@ -25,7 +26,8 @@ const S = {
     unknownCode: 'Sorry, we did not find that water point. Please try again.',
     noLocation: 'Sorry, we cannot see where you are calling from. Please type the number of your water point instead.',
     verdict: (n, lvl, why, adv) => `${n}. Today's verdict: ${lvl}. ${why ? `The main reason is ${why}. ` : ''}${adv}`,
-    after: 'To hear this again, press 1. To get it by text message, press 2. To report a problem here, press 3. For the main menu, press 0.',
+    after: 'To hear what to do with this water, press 4. To hear this again, press 1. To get it by text message, press 2. To report a problem here, press 3. For the main menu, press 0.',
+    howIntro: 'Here is what to do.',
     sms: 'We have sent you a text message. Goodbye, and stay safe.',
     report: 'What did you notice? Bad smell, press 1. Strange colour, press 2. People are sick, press 3. Broken pump or tap, press 4. The source is dry, press 5.',
     reportCode: 'Type the number of the water point, then press hash.',
@@ -41,7 +43,8 @@ const S = {
     unknownCode: "Désolé, nous n'avons pas trouvé ce point d'eau. Veuillez réessayer.",
     noLocation: "Désolé, nous ne voyons pas d'où vous appelez. Tapez plutôt le numéro de votre point d'eau.",
     verdict: (n, lvl, why, adv) => `${n}. Verdict du jour : ${lvl}. ${why ? `La raison principale : ${why}. ` : ''}${adv}`,
-    after: 'Pour réécouter, appuyez sur 1. Pour le recevoir par SMS, appuyez sur 2. Pour signaler un problème ici, appuyez sur 3. Pour le menu principal, appuyez sur 0.',
+    after: 'Pour savoir quoi faire avec cette eau, appuyez sur 4. Pour réécouter, appuyez sur 1. Pour le recevoir par SMS, appuyez sur 2. Pour signaler un problème ici, appuyez sur 3. Pour le menu principal, appuyez sur 0.',
+    howIntro: 'Voici quoi faire.',
     sms: 'Nous vous avons envoyé un SMS. Au revoir et prenez soin de vous.',
     report: "Qu'avez-vous remarqué ? Mauvaise odeur, 1. Couleur étrange, 2. Des personnes sont malades, 3. Pompe ou robinet cassé, 4. La source est à sec, 5.",
     reportCode: "Tapez le numéro du point d'eau, puis dièse.",
@@ -58,15 +61,18 @@ export function createIvr({ pilot, engine, reports, ttlMs = 15 * 60e3 }) {
   const sites = () => pilot.sites.map((s) => ({ ...s, keypad: keypadCode(s.id) }));
   const byKeypad = (digits) => sites().find((s) => s.keypad === digits || s.id.replace('-', '') === String(digits).toUpperCase());
 
-  function sayVerdict(st, name, score) {
-    const L = S[st.lang], d = score.drivers[0];
-    st.last = { name, level: score.level, score: score.score, why: d ? d[st.lang] : null, advice: score.advice[st.lang] };
-    return L.verdict(name, LEVEL[st.lang][score.level], st.last.why, st.last.advice);
+  // x is a pilot site or a live assessment: both carry the Safety Score, and the guidance layer turns it
+  // into "what do I do with this water" (the same words as the web, SMS and Telegram)
+  function sayVerdict(st, name, x) {
+    const L = S[st.lang], score = x.score, d = score.drivers[0], g = guidance(x);
+    const lvl = g.kind === 'chemical' ? 'unsafe' : score.level;
+    st.last = { name, level: lvl, score: score.score, why: d ? d[st.lang] : null, advice: g.headline[st.lang], how: g.voice[st.lang].slice(1), sms: g.sms[st.lang] };
+    st.last.text = L.verdict(name, LEVEL[st.lang][lvl], st.last.why, st.last.advice);
+    return st.last.text;
   }
   const smsText = (st) => {
     const l = st.last; if (!l) return null;
-    const head = st.lang === 'fr' ? { safe: 'OK', caution: 'PRUDENCE', boil: 'FAITES BOUILLIR', unsafe: 'NE PAS BOIRE' } : { safe: 'OK', caution: 'CAUTION', boil: 'BOIL WATER', unsafe: 'DO NOT DRINK' };
-    return `JalMaji ${l.name}: ${head[l.level]} (${Math.round(l.score)}/100). ${l.advice}`.slice(0, 300);
+    return `JalMaji ${l.name} (${Math.round(l.score)}/100): ${l.sms}`.slice(0, 300);
   };
 
   /**
@@ -95,27 +101,28 @@ export function createIvr({ pilot, engine, reports, ttlMs = 15 * 60e3 }) {
         if (spoken) {   // a town or water point said out loud
           const q = spoken.toLowerCase();
           const hit = sites().find((s) => q.includes(s.city.toLowerCase()) || q.includes(s.name.toLowerCase().split(' ')[0]));
-          if (hit) return after([sayVerdict(st, hit.name, hit.score)]);
+          if (hit) return after([sayVerdict(st, hit.name, hit)]);
           const places = await engine.search(spoken).catch(() => []);
           if (!places.length) return menu([L().unknownCode]);
           const p = places[0], r = await engine.assess(p.lat, p.lon, { name: p.name });
-          return after([sayVerdict(st, `${p.name}${p.country ? `, ${p.country}` : ''}`, r.score)], { checked: { lat: p.lat, lon: p.lon, name: p.name } });
+          return after([sayVerdict(st, `${p.name}${p.country ? `, ${p.country}` : ''}`, r)], { checked: { lat: p.lat, lon: p.lon, name: p.name } });
         }
         const d = digits.replace('#', '');
         if (d === '0') {
           if (st.lat == null) return menu([L().noLocation]);
           const r = await engine.assess(st.lat, st.lon);
-          return after([sayVerdict(st, r.country?.name ? (st.lang === 'fr' ? `Votre position, ${r.country.name}` : `Your location, ${r.country.name}`) : '', r.score)]);
+          return after([sayVerdict(st, r.country?.name ? (st.lang === 'fr' ? `Votre position, ${r.country.name}` : `Your location, ${r.country.name}`) : '', r)]);
         }
         if (d === '7') { st.state = 'reportCode'; return out(L().reportCode, { digits: 8, finishOn: '#' }); }
         const s = byKeypad(d);
         if (!s) return menu([L().unknownCode]);
         st.site = s.id;
-        return after([sayVerdict(st, s.name, s.score)]);
+        return after([sayVerdict(st, s.name, s)]);
       }
 
       case 'after':
-        if (digits === '1') return after([sayVerdict(st, st.last.name, { score: st.last.score, level: st.last.level, drivers: st.last.why ? [{ [st.lang]: st.last.why }] : [], advice: { [st.lang]: st.last.advice } })]);
+        if (digits === '1') return after([st.last.text]);
+        if (digits === '4') return after([L().howIntro, ...st.last.how]);
         if (digits === '2') { sessions.delete(st.id); return out(L().sms, null, { end: true, sms: smsText(st) }); }
         if (digits === '3') { if (!st.site) { st.state = 'reportCode'; return out(L().reportCode, { digits: 8, finishOn: '#' }); } st.state = 'report'; return out(L().report, { digits: 1 }); }
         if (digits === '0') return menu();

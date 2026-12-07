@@ -350,3 +350,19 @@ html[lang="fr"] .eyebrow .fr { display: none; }
 .srcs li{display:grid;grid-template-columns:12px 1fr auto;gap:.6rem;align-items:center;padding:.45rem .7rem;border-radius:10px;background:var(--card2,rgba(0,0,0,.03))}
 .srcs i{width:10px;height:10px;border-radius:50%;background:#2d8a5f;box-shadow:0 0 0 4px rgba(45,138,95,.15)}.srcs .bad i{background:#c0392b;box-shadow:0 0 0 4px rgba(192,57,43,.15)}
 .srcs b{font-variant-numeric:tabular-nums;font-size:.85rem;opacity:.8}
+/* what to do with this water */
+.xp-guide{margin:1rem 0;padding:1rem 1.1rem;border-radius:1.1rem;border:1.5px solid var(--line);background:var(--paper)}
+.xp-guide h3{margin:0 0 .3rem;font-size:1.08rem}
+.xp-guide.k-unsafe,.xp-guide.k-chemical{border-color:var(--clay)}
+.xp-guide.k-boil{border-color:var(--sun)}
+.xg-head{font-weight:700;margin:0 0 .7rem}
+.xg-uses{list-style:none;padding:0;margin:0 0 .8rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.35rem}
+.xg-uses li{display:grid;grid-template-columns:1.4rem 1fr;align-items:center;column-gap:.35rem;padding:.35rem .5rem;border-radius:.6rem;background:var(--washi);font-size:.86rem;line-height:1.25}
+.xg-uses li span{grid-row:span 2;font-size:1rem}
+.xg-uses small{color:var(--ink2);font-size:.76rem}
+.xg-uses li.v-no{background:var(--clay-bg)}
+.xg-steps{margin:0 0 .6rem;padding-left:1.25rem;font-size:.93rem}
+.xg-steps li{margin:.25rem 0}
+.xg-warn{margin:.35rem 0;padding:.4rem .6rem;border-left:3px solid var(--sun);background:var(--washi);font-size:.88rem}
+:root[data-theme=dark] .xg-uses li,:root[data-theme=dark] .xg-warn{background:rgba(255,255,255,.06)}
+:root[data-theme=dark] .xg-uses li.v-no{background:rgba(180,83,46,.22)}

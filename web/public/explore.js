@@ -1,7 +1,7 @@
 // Explore: the JalMaji pipeline for any place on Earth, live. The globe is painted with World Bank / JMP
 // data, GDACS floods and the model's training rivers; a click streams the real pipeline from the server
 // (each public source lights up the moment it answers) and ends in one plain verdict you can hear or send.
-import { $, $$, api, day, esc, initPage, LANG, levelBadge, levelName, num, onLang, t, announce } from '/common.js';
+import { $, $$, api, day, esc, guideCard, guideL as L2, initPage, LANG, levelBadge, levelName, num, onLang, t, announce } from '/common.js';
 import { mountGlobe, rampColor } from '/globe.js';
 import { animate, stagger } from '/vendor/anime.js';
 
@@ -159,6 +159,7 @@ function result(r) {
       <div><p class="xp-place">${esc(r.name || current?.name || '')} · ${esc(r.country?.name || '')}</p>${levelBadge(s.level)} <span class="badge b-info">${t('confidence')}: ${esc(t(s.confidence))}</span>
         <p class="xp-advice">${esc(s.advice[LANG] || s.advice.en)}</p></div></div>
     ${s.drivers.length ? `<p class="xp-why"><b>${t('Why')}:</b> ${s.drivers.map((d) => esc(d[LANG] || d.en)).join(' · ')}</p>` : ''}
+    ${guideCard(r.guide)}
     <dl class="xp-facts">${facts.map(([a, b, c2]) => `<div><dt>${a}</dt><dd>${b}<span>${c2}</span></dd></div>`).join('')}</dl>
     ${spark(r.forecast)}
     <div class="xp-actions"><button class="btn" id="speak" type="button">${t('Hear it')}</button><a class="btn ghost" id="sms" href="#">${t('Send as SMS')}</a><a class="btn ghost" href="/call?lat=${r.lat}&lon=${r.lon}&name=${encodeURIComponent(r.name || current?.name || '')}">${t('Call simulation')}</a></div>
@@ -171,8 +172,8 @@ function result(r) {
   $('#speak').onclick = () => speak(sayText(r));
   announce(`${levelName(s.level)}. ${s.advice[LANG] || s.advice.en}`);
 }
-const smsText = (r) => `JalMaji ${r.name || ''}: ${levelName(r.score.level).toUpperCase()} (${Math.round(r.score.score)}/100). ${r.score.advice[LANG] || r.score.advice.en}`.slice(0, 300);
-export const sayText = (r) => `${t('Water check for {p}.', { p: r.name || r.country?.name || '' })} ${levelName(r.score.level)}. ${r.score.drivers[0] ? `${t('Main reason')}: ${r.score.drivers[0][LANG] || r.score.drivers[0].en}. ` : ''}${r.score.advice[LANG] || r.score.advice.en}`;
+const smsText = (r) => `JalMaji ${r.name || ''}: ${r.guide ? L2(r.guide.sms) : `${levelName(r.score.level).toUpperCase()} (${Math.round(r.score.score)}/100). ${r.score.advice[LANG] || r.score.advice.en}`}`.slice(0, 300);
+export const sayText = (r) => `${t('Water check for {p}.', { p: r.name || r.country?.name || '' })} ${levelName(r.score.level)}. ${r.score.drivers[0] ? `${t('Main reason')}: ${r.score.drivers[0][LANG] || r.score.drivers[0].en}. ` : ''}${r.score.advice[LANG] || r.score.advice.en}${r.guide ? ` ${(r.guide.voice[LANG] || r.guide.voice.en).slice(1).join(' ')}` : ''}`;
 function speak(text) {
   if (!('speechSynthesis' in window)) { $('#err').textContent = t('Speech is not available in this browser.'); return; }
   speechSynthesis.cancel();

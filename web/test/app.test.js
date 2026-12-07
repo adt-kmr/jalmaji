@@ -15,7 +15,7 @@ const engine = createEngine({ getJSON: createFetcher({ fetchImpl: fakeFetch() })
 
 let server, base;
 before(async () => {
-  const app = createApp({ sitesPath, engine, dataDir: join(dir, 'runtime'), mlUrl: '', autoStart: false });
+  const app = createApp({ sitesPath, engine, dataDir: join(dir, 'runtime'), mlUrl: '', autoStart: false, llm: null, telegramToken: '' });
   await app.locals.pilot.refresh();
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));

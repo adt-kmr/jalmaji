@@ -142,3 +142,16 @@ function applyFx() {
 }
 let queued = false;
 function initFx() { applyFx(); new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; applyFx(); }); } }).observe(document.body, { childList: true, subtree: true }); }
+
+// The plain-language layer: what to actually do with this water, not numbers.
+const GI = { yes: '✅', treat: '⚠️', boil: '🔥', no: '⛔' };
+export const guideL = (o) => (o ? o[LANG] || o.en : '');
+export function guideCard(g, { chat = true, head = true } = {}) {
+  if (!g) return '';
+  return `<section class="xp-guide k-${esc(g.kind)}" aria-labelledby="xg-t"><h3 id="xg-t">${t('What should I do with this water?')}</h3>
+    ${head ? `<p class="xg-head">${esc(guideL(g.headline))}</p>` : ''}
+    <ul class="xg-uses">${g.uses.map((u) => `<li class="v-${esc(u.verdict)}" title="${esc(guideL(u.note))}"><span aria-hidden="true">${GI[u.verdict] || ''}</span><b>${esc(guideL(u.label))}</b><small>${esc(guideL(u.word))}</small></li>`).join('')}</ul>
+    ${g.steps.length ? `<ol class="xg-steps">${g.steps.map((x) => `<li>${esc(guideL(x))}</li>`).join('')}</ol>` : ''}
+    ${g.warnings.map((w) => `<p class="xg-warn">${esc(guideL(w))}</p>`).join('')}
+    ${chat ? `<p class="hint">${t('Ask more in the chat or on Telegram')}: <a href="/chat">${t('Open the chat')}</a></p>` : ''}</section>`;
+}

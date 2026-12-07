@@ -12,6 +12,13 @@ import { createPilot } from './lib/pilot.js';
 import { loadModel } from './lib/xgb.js';
 import { createIvr } from './lib/ivr.js';
 import { createCommand } from './lib/command.js';
+import { createKV } from './lib/store.js';
+import { guidance } from './lib/guide.js';
+import { createPublic } from './lib/public.js';
+import { createLLM } from './lib/llm.js';
+import { createAssistant } from './lib/assistant.js';
+import { createTelegram } from './lib/telegram.js';
+import { createOps } from './lib/ops/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -31,6 +38,17 @@ export function createApp(opts = {}) {
   if (opts.autoStart !== false) pilot.start();
   const ivr = createIvr({ pilot, engine, reports });
   const command = createCommand({ pilot, getJSON: (opts.engine || background).getJSON, now: opts.now });
+  // the public service + conversational assistant shared by Telegram, the web chat and the voice agent
+  const publicSvc = createPublic({ pilot, engine, reports });
+  const llm = opts.llm !== undefined ? opts.llm : createLLM();
+  if (llm && opts.autoStart !== false) llm.warmUp().then((ok) => console.log(ok ? `assistant model ready: ${llm.model}` : `assistant model not reachable (${llm.model}); chat uses the rule-based reader`));
+  const ops = createOps({ pilot, audit: createStore(dataDir, 'ops-audit') });
+  const prefs = createKV(dataDir, 'chat-users'), subs = createKV(dataDir, 'alert-subscriptions');
+  const assistant = createAssistant({ pub: publicSvc, llm, prefs, subs });
+  const tgToken = opts.telegramToken ?? process.env.TELEGRAM_BOT_TOKEN;
+  const telegram = tgToken ? createTelegram({ token: tgToken, assistant, webhookUrl: opts.telegramWebhook ?? process.env.TELEGRAM_WEBHOOK_URL ?? null, fetchImpl: opts.telegramFetch }) : null;
+  if (telegram && opts.autoStart !== false) telegram.start().catch((e) => console.error(`telegram: ${e.message}`));
+  if (opts.autoStart !== false) { const w = setInterval(() => assistant.watch().catch(() => {}), 3 * 3600e3); w.unref?.(); }
 
   const app = express();
   app.disable('x-powered-by');
@@ -54,7 +72,8 @@ export function createApp(opts = {}) {
   };
 
   const brief = (s) => ({ id: s.id, name: s.name, city: s.city, region: s.region, basin: s.basin, lat: s.lat, lon: s.lon,
-    source_type: s.source_type, population_served: s.population_served, score: s.score.score, level: s.score.level });
+    source_type: s.source_type, population_served: s.population_served, score: s.score.score, level: s.score.level,
+    public_level: guidance(s).kind === 'chemical' ? 'unsafe' : s.score.level });   // what the public is told: chemical water is never "boil"
   // pilot endpoints wait for the first live refresh (a few seconds after start), then serve the snapshot
   const live = (fn) => async (req, res) => {
     try { await pilot.ready(); } catch { return res.status(503).json({ error: 'Live data is loading, try again in a moment' }); }
@@ -72,12 +91,12 @@ export function createApp(opts = {}) {
   app.get('/api/sites/:id', live((req, res) => {
     const s = site(req.params.id);
     if (!s) return res.status(404).json({ error: 'Unknown site' });
-    res.json({ ...s, community_readings: readings.list((r) => r.site_id === s.id, 10) });
+    res.json({ ...s, guide: guidance(s), community_readings: readings.list((r) => r.site_id === s.id, 10) });
   }));
   app.get('/api/alerts', live((req, res) => res.json(pilot.alerts(req.query.lang === 'fr' ? 'fr' : 'en'))));
 
   // anywhere on Earth: the same pipeline on demand
-  app.get('/api/live/point', limit, wrap((req) => engine.assess(num(req.query.lat), num(req.query.lon), { name: req.query.name ? String(req.query.name).slice(0, 80) : null })));
+  app.get('/api/live/point', limit, wrap(async (req) => { const r = await engine.assess(num(req.query.lat), num(req.query.lon), { name: req.query.name ? String(req.query.name).slice(0, 80) : null }); return { ...r, guide: guidance(r) }; }));
   // the same, streamed: each public source reports the moment it answers (Server-Sent Events)
   app.get('/api/live/stream', limit, async (req, res) => {
     const lat = num(req.query.lat), lon = num(req.query.lon);
@@ -92,7 +111,7 @@ data: ${JSON.stringify(data)}
     try {
       const result = await engine.assess(lat, lon, { name: req.query.name ? String(req.query.name).slice(0, 80) : null, sourceType: ['river', 'lake', 'spring', 'well', 'tap'].includes(req.query.src) ? req.query.src : null,
         onEvent: (e) => send(e.type, e) });
-      send('result', result);
+      send('result', { ...result, guide: guidance(result) });
     } catch (e) { send('failure', { error: e.status ? e.message : 'A public data source did not answer, try again' }); }
     res.end();
   });
@@ -136,6 +155,35 @@ data: ${JSON.stringify(data)}
   }));
   app.get('/api/command/terrain', wrap(() => command.terrain()));
   app.get('/api/command/rivers', wrap(() => command.rivers()));
+
+  // the conversational assistant: the web chat (/chat) and the voice agent call this; Telegram uses the same brain
+  app.post('/api/assistant', limit, live(async (req, res) => {
+    const b = req.body || {}, who = String(b.user || '').replace(/[^\w-]/g, '').slice(0, 40);
+    if (!who) return res.status(400).json({ error: 'Missing user id' });
+    const chan = b.channel === 'voice' ? 'voice' : 'web';
+    const input = b.location && Number.isFinite(+b.location.lat) ? { location: { lat: +b.location.lat, lon: +b.location.lon } }
+      : b.action ? { action: String(b.action).slice(0, 64) } : { text: String(b.text || '').slice(0, 500) };
+    if (b.lang === 'en' || b.lang === 'fr') { const u = prefs.get(`${chan}:${who}`) || {}; if (!u.lang) prefs.set(`${chan}:${who}`, { ...u, lang: b.lang }); }
+    res.json(await assistant.handle(`${chan}:${who}`, input));
+  }));
+  app.get('/api/assistant/features', (req, res) => res.json({ features: publicSvc.FEATURES, model: llm ? { api: llm.api, model: llm.model } : null, telegram: telegram ? (telegram.username || 'starting') : null }));
+  app.get('/api/guide', live((req, res) => {   // the plain-language guidance for a pilot site
+    const c = publicSvc.checkSite(String(req.query.site || ''));
+    if (!c) return res.status(404).json({ error: 'Unknown site' });
+    res.json(c.guide);
+  }));
+  if (telegram) app.post('/api/telegram/:secret', telegram.webhook);
+
+  // JalMaji Ops (administrator): the autonomous water-operations pipeline. Devices are simulated; site data is live.
+  app.get('/api/ops/state', live((req, res) => res.json(ops.state(Number(req.query.since) || 0))));
+  app.get('/api/ops/site/:id', live((req, res) => { const s = ops.site(String(req.params.id).toUpperCase()); return s ? res.json(s) : res.status(404).json({ error: 'Unknown site' }); }));
+  app.post('/api/ops/control', limit, live((req, res) => res.json(ops.control(req.body || {}))));
+  app.post('/api/ops/run', limit, live((req, res) => { ops.runNow(String(req.body?.site || 'all')); res.json(ops.state(Number(req.body?.since) || 0)); }));
+  app.post('/api/ops/approve', limit, live((req, res) => {
+    const b = req.body || {}, r = ops.approve(String(b.id || ''), b.decision === 'approve', String(b.by || 'operator').slice(0, 40));
+    return r ? res.json(ops.state(Number(b.since) || 0)) : res.status(404).json({ error: 'No such approval' });
+  }));
+  app.get('/api/ops/report', live((req, res) => res.json(ops.report())));
 
   app.get('/api/field-readings', (req, res) => {
     const site = req.query.site ? String(req.query.site).toUpperCase() : null;
@@ -186,7 +234,7 @@ data: ${JSON.stringify(data)}
   for (const f of ['countries-110m.json', 'countries-50m.json']) app.get(`/vendor/world/${f}`, (req, res) => res.set('Cache-Control', 'public, max-age=604800').sendFile(join(nm, 'world-atlas', f)));
   app.use('/vendor/fonts/fraunces', express.static(join(nm, '@fontsource-variable', 'fraunces'), vendor));
   app.use('/vendor/fonts/dm-sans', express.static(join(nm, '@fontsource-variable', 'dm-sans'), vendor));
-  for (const [route, file] of [['/dashboard', 'dashboard.html'], ['/field', 'field.html'], ['/alerts', 'alerts.html'], ['/lab', 'lab.html'], ['/privacy', 'privacy.html'], ['/explore', 'explore.html'], ['/call', 'call.html'], ['/command', 'command.html']]) {
+  for (const [route, file] of [['/dashboard', 'dashboard.html'], ['/field', 'field.html'], ['/alerts', 'alerts.html'], ['/lab', 'lab.html'], ['/privacy', 'privacy.html'], ['/explore', 'explore.html'], ['/call', 'call.html'], ['/command', 'command.html'], ['/chat', 'chat.html'], ['/ops', 'ops.html']]) {
     app.get(route, (req, res) => res.sendFile(join(pub, file)));
   }
   app.use(express.static(pub, { extensions: ['html'], maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
@@ -196,7 +244,11 @@ data: ${JSON.stringify(data)}
     if (err.status === 404 || err.statusCode === 404) return res.status(404).type('text/plain').send('Not found');
     console.error(err); res.status(500).json({ error: 'Server error' });
   });
-  app.locals.flush = () => Promise.all([readings.flush(), reports.flush()]);
+  app.locals.flush = () => Promise.all([readings.flush(), reports.flush(), prefs.flush(), subs.flush()]);
+  app.locals.assistant = assistant;
+  app.locals.llm = llm;
+  app.locals.ops = ops;
+  app.locals.telegram = telegram;
   app.locals.pilot = pilot;
   return app;
 }

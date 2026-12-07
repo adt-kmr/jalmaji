@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#050f12">
+<title data-i18n-title="JalMaji · Ops">JalMaji · Ops</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/theme.js"></script>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/command.css"><link rel="stylesheet" href="/ops.css"></head>
+<body class="cmd-body ops-body"><a class="skip" href="#ops-main" data-i18n="Skip to content">Skip to content</a>
+<header class="top cmd-top"><a href="/" class="brand">JalMaji <span class="tag">Ops</span></a>
+  <span class="cmd-sim" data-i18n="SIMULATION: devices not built yet · live site data">SIMULATION: devices not built yet · live site data</span>
+  <div class="cmd-clock" aria-label="Simulated clock"><span id="clock">--:--</span><small id="date"></small></div>
+  <div class="cmd-speed" role="group" aria-label="Replay speed">
+    <button type="button" id="play" aria-pressed="false" title="Play / pause (space)"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-ico" d="M7 5v14l12-7z" fill="currentColor"/></svg></button>
+    <button type="button" data-speed="1" title="1 simulated minute per second">1×</button><button type="button" data-speed="5" title="5 simulated minutes per second">5×</button>
+    <button type="button" data-speed="15" title="15 simulated minutes per second">15×</button><button type="button" data-speed="60" title="1 simulated hour per second">60×</button>
+  </div>
+  <label class="ops-sel"><span class="sr" data-i18n="Scenario">Scenario</span><select id="scenario" aria-label="Scenario"></select></label>
+  <div class="ops-auto" role="radiogroup" aria-label="Autonomy">
+    <button type="button" role="radio" data-auto="advisory" title="Every action waits for a person" data-i18n="Advisory">Advisory</button>
+    <button type="button" role="radio" data-auto="supervised" title="Devices and crews act; logistics and anything public wait for a person" data-i18n="Supervised">Supervised</button>
+    <button type="button" role="radio" data-auto="autonomous" title="Everything acts on its own except public advisories and closing a source" data-i18n="Autonomous">Autonomous</button>
+  </div>
+  <button type="button" class="btn ops-btn" id="runall" data-i18n="Run all agents">Run all agents</button>
+  <nav class="l-nav" aria-label="Main"><a href="/command" data-i18n="Drones">Drones</a><a href="/explore" data-i18n="Public view">Public view</a></nav>
+</header>
+
+<main id="ops-main" class="ops" tabindex="-1">
+  <section class="ops-timeline" aria-label="Scenario timeline"><div class="tl-track" id="timeline"></div></section>
+
+  <aside class="ops-left">
+    <section class="ops-kpis" id="kpis" aria-label="Key figures"></section>
+    <h2 class="cmd-h"><span data-i18n="Waiting for you">Waiting for you</span> <small id="ap-n"></small></h2>
+    <div class="ops-approvals" id="approvals" aria-live="polite"></div>
+    <h2 class="cmd-h"><span data-i18n="Hubs">Hubs</span> <small data-i18n="stock and crews">stock and crews</small></h2>
+    <table class="ops-inv" id="inventory"></table>
+    <details class="ops-how">
+      <summary data-i18n="How the agents work">How the agents work</summary>
+      <ol class="ops-stages" id="stages"></ol>
+    </details>
+  </aside>
+
+  <section class="ops-grid" id="grid" aria-label="Water points"></section>
+
+  <aside class="ops-right">
+    <div class="ops-tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="true" data-tab="log" data-i18n="Agents">Agents</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="bus" data-i18n="Device bus">Device bus</button>
+    </div>
+    <ol class="cmd-feed ops-feed" id="feed" aria-live="polite" aria-relevant="additions"></ol>
+    <ol class="ops-bus" id="bus" hidden></ol>
+  </aside>
+
+  <div class="ops-drawer" id="drawer" role="dialog" aria-modal="false" aria-labelledby="d-title" hidden><div class="ops-drawer-in" id="drawer-in"></div></div>
+</main>
+<div id="live" class="sr" role="status" aria-live="polite"></div><script type="module" src="/ops.js"></script></body></html>

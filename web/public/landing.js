@@ -61,7 +61,7 @@ const ring = (s, l) => {
 function drawTicker(animateIn) {
   const ul = $('#hx-ticker'); if (!ul || !sites.length) return;
   const pick = Array.from({ length: 4 }, (_, i) => sites[(tickIdx + i) % sites.length]);
-  ul.innerHTML = pick.map((s) => `<li>${ring(s.score, s.level)}<span class="nm">${esc(s.city)}<small>${esc(s.name)}</small></span>${levelBadge(s.level)}</li>`).join('');
+  ul.innerHTML = pick.map((s) => `<li>${ring(s.score, s.level)}<span class="nm">${esc(s.city)}<small>${esc(s.name)}</small></span>${levelBadge(s.public_level || s.level)}</li>`).join('');
   if (animateIn && !calm) animate('#hx-ticker li', { translateY: [14, 0], opacity: [0, 1], duration: 600, delay: stagger(70), ease: 'outQuart' });
 }
 function startTicker() {
@@ -170,7 +170,7 @@ function drawBasins() {
     const pts = sites.filter((s) => (b.key === 'other' ? !known.has(s.basin) : s.basin === b.key));
     return `<article class="basin l-box reveal"><span class="basin-art">${scene(b.key)}<span class="count">${pts.length} ${esc(t('water points'))}</span></span><span class="basin-tag">${esc(b.tag)}</span>
       <h3>${esc(t(b.title))}</h3><p>${esc(t(b.desc))}</p>
-      <ul class="pts">${pts.map((s) => `<li><span>${esc(s.city)} · <span class="hint">${esc(s.id)}</span></span>${levelBadge(s.level)}</li>`).join('')}</ul></article>`;
+      <ul class="pts">${pts.map((s) => `<li><span>${esc(s.city)} · <span class="hint">${esc(s.id)}</span></span>${levelBadge(s.public_level || s.level)}</li>`).join('')}</ul></article>`;
   }).join('');
 }
 function drawMetrics() {

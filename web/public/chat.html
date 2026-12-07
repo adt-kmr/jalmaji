@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b7285">
+<title data-i18n-title="JalMaji · Ask about your water">JalMaji · Ask about your water</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/theme.js"></script>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/chat.css"></head>
+<body class="ch-body"><a class="skip" href="#ch-in" data-i18n="Skip to content">Skip to content</a>
+<header class="top"><a href="/" class="brand">JalMaji <span class="tag" data-i18n="Chat">Chat</span></a>
+  <nav class="l-nav" aria-label="Main"><a href="/explore" data-i18n="Explore">Explore</a><a href="/chat" aria-current="page" data-i18n="Chat">Chat</a><a href="/call" data-i18n="Call">Call</a><a href="/dashboard" data-i18n="Dashboard">Dashboard</a><a href="/alerts" data-i18n="Community Alerts">Community Alerts</a></nav></header>
+<main class="ch">
+  <section class="ch-side">
+    <p class="eyebrow" data-i18n="Same assistant as the Telegram bot">Same assistant as the Telegram bot</p>
+    <h1 data-i18n="Ask about your water.">Ask about your water.</h1>
+    <p class="ch-lead" data-i18n="Send your location or name a place. You get a plain answer: can you drink it, what to do with it, and what is coming in the next days.">Send your location or name a place. You get a plain answer: can you drink it, what to do with it, and what is coming in the next days.</p>
+    <ul class="ch-try" id="try" aria-label="Try"></ul>
+    <a class="btn ch-tg" id="tg" hidden target="_blank" rel="noopener"><span data-i18n="Open in Telegram">Open in Telegram</span></a>
+    <p class="ch-note" id="model"></p>
+  </section>
+  <section class="ch-box" aria-label="Conversation">
+    <ol class="ch-log" id="log" aria-live="polite" aria-relevant="additions"></ol>
+    <form class="ch-form" id="form">
+      <button type="button" class="ch-loc" id="loc" title="Send my location" aria-label="Send my location" data-i18n-attr="title:Send my location;aria-label:Send my location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="currentColor"/></svg></button>
+      <label class="sr" for="ch-in" data-i18n="Your message">Your message</label>
+      <input id="ch-in" autocomplete="off" maxlength="500" placeholder="A town, a water-point code, or a question" data-i18n-attr="placeholder:A town, a water-point code, or a question">
+      <button type="submit" class="btn" data-i18n="Send">Send</button>
+    </form>
+  </section>
+</main>
+<div id="live" class="sr" role="status" aria-live="polite"></div><script type="module" src="/chat.js"></script></body></html>

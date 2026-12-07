@@ -32,6 +32,16 @@ The web app can proxy the intelligence API under `/api/ml/*` when `ML_API_URL` i
 | GET | `/api/command/terrain` | Elevation every 0.5° over Cameroon (Copernicus DEM via Open-Meteo), cached for a year |
 | GET | `/api/command/rivers` | Main rivers of Cameroon from OpenStreetMap (Overpass), thinned to ~1.5 km, cached for a year |
 | POST | `/api/ivr/voice` | Africa's Talking voice callback (`sessionId`, `dtmfDigits`, form-encoded) → voice XML (`<Say>`, `<GetDigits>`) |
+| GET | `/api/guide?site=ID` | Plain-language guidance for a pilot site (site code or keypad number): `kind` (safe, caution, boil, unsafe, chemical), `headline`, `why`, `uses[]` (drink, cook, baby, teeth, dishes, bathe, laundry, animals, garden → yes / treat / boil / no, with a note), `steps[]`, `warnings[]`, `sms{en,fr}`, `voice{en,fr}[]`, `boil_helps`. `/api/sites/:id`, `/api/live/point` and the stream's `result` carry the same object as `guide` |
+| POST | `/api/assistant` | The public assistant (web chat, voice agent; Telegram uses it in-process): `{ user, text? \| location:{lat,lon}? \| action?, lang?, channel?: "web"\|"voice" }` → `{ lang, messages:[{ text, buttons?:[[{label, action}]], location?, points? }] }`. Actions: `use`, `forecast`, `nearby`, `report`, `kind:<smell\|colour\|illness\|broken\|dry>`, `alerts`, `alerts_off`, `sites`, `site:<ID>`, `at:<lat>,<lon>`, `lang`, `help` |
+| GET | `/api/assistant/features` | The public features (one list drives the Telegram menu, the web chat and the voice tools), the model in use and the bot's username |
+| POST | `/api/telegram/:secret` | Telegram webhook (only when `TELEGRAM_WEBHOOK_URL` is set; checks `X-Telegram-Bot-Api-Secret-Token`) |
+| GET | `/api/ops/state?since=SEQ` | Ops console state: simulated clock, scenario timeline, every site (risk, decision, latest reading, sparklines, advisory, pending, faults), approvals waiting, jobs, agent log entries after `since`, device-bus messages, hub inventory, KPIs |
+| GET | `/api/ops/site/:id` | One site's pipeline: `sense` (indicators, probability, confidence, insights), `forecast` (p24/p72, excess cases, cost of illness), `decision` (type, plan with cost / cases averted / benefit-cost / approval), actions with verification, 12 h telemetry |
+| POST | `/api/ops/control` | `{ action?: play\|pause\|step\|reset, speed?: 1\|5\|15\|60, scenario?: day\|storm\|doser\|cholera\|drought\|sensor\|calm, autonomy?: advisory\|supervised\|autonomous }` |
+| POST | `/api/ops/run` | `{ site: ID \| "all" }` runs the agents now |
+| POST | `/api/ops/approve` | `{ id, decision: approve\|reject, by? }` (written to the audit store) |
+| GET | `/api/ops/report` | Summary of the replay: scenario, autonomy, KPIs, actions |
 | ANY | `/api/ml/v1/...` | Pass-through to the intelligence API (503 if not configured) |
 
 POST endpoints, `/api/live/point`, `/api/live/stream` and `/api/ivr` are limited to 30 requests per minute per IP. Pilot endpoints (`/api/sites`, `/api/summary`, `/api/alerts`) serve the latest live refresh (every 3 h) and return 503 only before the very first one has finished. Bodies are capped at 32 kB.

@@ -1,0 +1,30 @@
+/* JalMaji web chat: the same assistant as the Telegram bot, in the browser. */
+.ch-body{background:radial-gradient(900px 600px at 85% 15%,rgba(11,114,133,.13),transparent 60%),var(--ivory)}
+:root[data-theme=dark] .ch-body{background:radial-gradient(900px 600px at 85% 15%,rgba(63,193,214,.13),transparent 60%),#0b1214}
+.ch{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,560px);gap:2.5rem;align-items:start;padding:2rem max(1.2rem,calc((100vw - 1180px)/2)) 2rem}
+.ch-lead{font-size:1.08rem;color:var(--ink2);max-width:34rem}
+.ch-try{list-style:none;padding:0;margin:1.2rem 0;display:flex;flex-wrap:wrap;gap:.5rem}
+.ch-try button{font:inherit;font-size:.9rem;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:99px;padding:.4rem .85rem;cursor:pointer}
+.ch-try button:hover{border-color:var(--primary);color:var(--primary)}
+.ch-tg{background:#229ed9;color:#fff;border-color:#229ed9}
+.ch-note{font-size:.82rem;color:var(--ink2);margin-top:1rem}
+
+.ch-box{display:flex;flex-direction:column;height:calc(100vh - 120px);min-height:460px;background:var(--card-bg);border:1px solid var(--line);border-radius:1.4rem;box-shadow:0 24px 60px -40px rgba(27,23,19,.5);overflow:hidden}
+.ch-log{flex:1;overflow:auto;list-style:none;margin:0;padding:1rem;display:flex;flex-direction:column;gap:.6rem}
+.ch-msg{max-width:88%;padding:.6rem .85rem;border-radius:1rem;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;font-size:.96rem;animation:ch-in .2s ease-out}
+.ch-msg.bot{align-self:flex-start;background:var(--paper);border:1px solid var(--line2);border-bottom-left-radius:.3rem}
+.ch-msg.me{align-self:flex-end;background:var(--primary);color:#fff;border-bottom-right-radius:.3rem}
+.ch-msg.typing{color:var(--ink2);font-style:italic}
+.ch-btns{display:flex;flex-direction:column;gap:.35rem;margin-top:.55rem}
+.ch-btns div{display:flex;gap:.35rem;flex-wrap:wrap}
+.ch-btns button{flex:1;font:inherit;font-size:.86rem;font-weight:600;padding:.4rem .6rem;border-radius:.6rem;border:1px solid var(--primary);background:transparent;color:var(--primary);cursor:pointer;text-align:center}
+.ch-btns button:hover{background:var(--accent)}
+.ch-btns button:disabled{opacity:.45;cursor:default}
+.ch-pts{margin:.45rem 0 0;padding-left:1.1rem;font-size:.88rem}
+.ch-form{display:flex;gap:.5rem;padding:.7rem;border-top:1px solid var(--line2);background:var(--paper)}
+.ch-form input{flex:1;min-width:0;font:inherit;padding:.55rem .8rem;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--ink)}
+.ch-loc{width:44px;flex:0 0 44px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--primary);cursor:pointer;padding:9px}
+.ch-loc svg{width:100%;height:100%}
+@keyframes ch-in{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){.ch-msg{animation:none}}
+@media (max-width:860px){.ch{grid-template-columns:1fr;gap:1rem;padding-top:1rem}.ch-box{height:72vh}}

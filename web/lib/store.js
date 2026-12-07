@@ -24,3 +24,22 @@ export function createStore(dir, name, max = 5000) {
     flush: () => chain,
   };
 }
+
+/** Keyed records (chat preferences, alert subscriptions) with the same atomic writes. */
+export function createKV(dir, name, max = 20000) {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${name}.json`);
+  let map = new Map();
+  try { map = new Map(Object.entries(JSON.parse(readFileSync(file, 'utf8')))); } catch { map = new Map(); }
+  let chain = Promise.resolve(), queued = false;
+  const persist = () => { queued = false; const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(Object.fromEntries(map))); renameSync(tmp, file); };
+  const save = () => { if (queued) return; queued = true; chain = chain.then(persist).catch((e) => console.error('kv write failed', e)); };
+  return {
+    get: (k) => map.get(String(k)),
+    set(k, v) { map.set(String(k), v); if (map.size > max) map.delete(map.keys().next().value); save(); return v; },
+    delete(k) { const had = map.delete(String(k)); if (had) save(); return had; },
+    entries: () => [...map.entries()],
+    get size() { return map.size; },
+    flush: () => chain,
+  };
+}
