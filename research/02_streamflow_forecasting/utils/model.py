@@ -280,3 +280,127 @@ def summarize_metrics(
     return pd.DataFrame(data)
 
 
+def print_summary_table(
+    summary_df: pd.DataFrame
+):
+    """
+    Print a summary of the model-level metrics using tabulate.
+    """
+    row = summary_df.iloc[0]
+    table_data = [
+        ["Model", row["model"]],
+        ["Dataset Type", row["dataset"]],
+        ["Average Scaled RMSE", row["scaled_rmse"]],
+        ["Average Scaled MAE", row["scaled_mae"]],
+        ["Average Coverage", row["coverage"]],
+        ["Average Scaled Interval Size", row["scaled_interval_size"]],
+        ["Final Score", row["final_score"]],
+    ]
+    print("\n" + tabulate(table_data,
+                          headers=["Metric", "Value"],
+                          tablefmt="pretty") + "\n")
+
+
+def generate_boxplots(
+    station_metrics_df: pd.DataFrame,
+    column_to_display: str,
+    prefix: str,
+    title: str,
+    save: bool = False,
+    display: bool = True
+):
+    """
+    Generate and save boxplots based on the station-level metrics.
+    If RMSE_mode is True, only shows a scaled RMSE boxplot.
+    Otherwise, shows coverage & interval size boxplots.
+    """
+    fig1, ax1 = plt.subplots(figsize=(10, 4))
+    station_metrics_df.boxplot(column=column_to_display, by='model', ax=ax1)
+    ax1.set_title("Per-Station Scaled Gaussian Log-Likelihood")
+    ax1.set_xlabel("Model")
+    ax1.set_ylabel("Scaled GLL")
+    fig1.suptitle(title)
+    plt.tight_layout()
+    if display:
+        plt.show()
+
+    if save:
+        current_date = pd.Timestamp.now().strftime('%d-%m-%Y_%H-%M')
+        path = f'../../figures/models/{prefix}_{current_date}_boxplots.png'
+        save_or_create(plt, path)
+
+
+def compare_models_per_station(
+    y: np.ndarray,
+    predictions: List[dict],
+    station_code: np.ndarray,
+    prefix: str = "",
+    column_to_display: str = True,
+    title: str = "Model Evaluation",
+    save: bool = False,
+    display: bool = True
+):
+    """
+    Evaluate the performance of one or multiple models at the station level.
+    Scaled interval size for each station.
+
+    Parameters:
+        y : np.ndarray
+            Ground truth values for the test set.
+        predictions : List[dict]
+            A list of prediction dictionaries. Each dictionary must include:
+            - "model": A string with the model name.
+            - "dataset": Either "train" or "test".
+            - "prediction": A 1D array of predicted values.
+            - "prediction_interval" (optional): interval bounds.
+        station_code : np.ndarray
+            An array of station identifiers corresponding to each entry in y.
+        prefix : str, optional
+            A string prefix for saving figures.
+        column_to_display : str, optional
+            The column to display in the boxplots.
+        title : str, optional
+            The title of the boxplots.
+        save : bool, optional
+            If True, the boxplots are saved.
+        display : bool, optional
+            If True, the boxplots are displayed.
+    """
+    all_station_metrics = []
+
+    for pred in predictions:
+        model_name = pred["model"]
+
+        station_stats = get_station_stats(y, station_code)
+
+        y_pred = pred["prediction"]
+        y_pred_intervals = pred.get("prediction_interval", None)
+
+        y_true_std = standardize_values(y, station_code, station_stats)
+        y_pred_std = standardize_values(y_pred, station_code, station_stats)
+
+        y_pred_lower_std, y_pred_upper_std = standardize_prediction_intervals(
+            y_pred_intervals, station_code, station_stats
+        )
+
+        station_metrics_df = compute_per_station_metrics(
+            y_true_std=y_true_std,
+            y_pred_std=y_pred_std,
+            stations=station_code,
+            y_pred_lower_std=y_pred_lower_std,
+            y_pred_upper_std=y_pred_upper_std
+        )
+
+        station_metrics_df["model"] = model_name
+        all_station_metrics.append(station_metrics_df)
+
+    station_metrics_df = pd.concat(all_station_metrics, ignore_index=True)
+
+    generate_boxplots(station_metrics_df,
+                      column_to_display,
+                      prefix,
+                      title,
+                      save,
+                      display)
+
+
