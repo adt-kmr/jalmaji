@@ -249,3 +249,68 @@ export function createCommand({ pilot, getJSON, now = () => new Date() }) {
   }
 
   // ---------------------------------------------------------------- ANALYST agent (on board)
+  async function sample(siteId, droneId = null) {
+    const s = pilot.sites.find((x) => x.id === siteId);
+    if (!s) throw Object.assign(new Error('Unknown site'), { status: 404 });
+    const live = s.live || {}, inp = live.inputs || {}, chem = live.chemistry || {};
+    const day = now().toISOString().slice(0, 10), r = rng(`${siteId}|${day}`);
+    let air = null;
+    try { air = (await weather([{ key: 's', lat: s.lat, lon: s.lon }])).s?.temp_c ?? null; } catch { /* use the archive mean below */ }
+    const surface = ['river', 'lake', 'reservoir'].includes(s.source_type);
+    const rainRatio = inp.rain7d != null ? inp.rain7d / Math.max(inp.rainNorm7d || 20, 5) : 1;
+    const baseTurb = { river: 14, lake: 9, reservoir: 6, spring: 2, well: 1.5, tap: 0.6 }[s.source_type] ?? 8;
+    const turbidity = baseTurb * Math.pow(clip(rainRatio, 0.5, 4), 0.6) * (inp.anomaly ? 1.8 : 1) * Math.exp(0.25 * gauss(r));
+    const water = (air ?? 27) * 0.8 + 3 + 0.4 * gauss(r);
+    const doSat = 14.62 - 0.3898 * water + 0.006969 * water ** 2;
+    const microbial = live.score?.components?.microbial ?? s.score.components?.microbial ?? 0.5;
+    const positive = r() < clip(0.15 + 0.75 * microbial);
+    const ecoli = positive ? Math.max(1, Math.round(Math.exp(Math.log(6) + 3.2 * microbial + 0.8 * gauss(r)))) : 0;
+    const readings = {
+      ph: r1(clip(6.5 + 0.7 * Math.tanh((chem.alkalinity_mg_l ?? 60) / 150) + 0.18 * gauss(r), 5.5, 9)),
+      turbidity_ntu: r1(clip(turbidity, 0.2, 900)),
+      conductivity_us_cm: Math.round(clip((chem.conductivity_us_cm ?? 150) * Math.exp(0.15 * gauss(r)), 10, 5000)),
+      water_temp_c: r1(water),
+      dissolved_oxygen_mg_l: r1(clip(doSat * (0.93 - 0.18 * clip(((chem.phosphorus_ug_l ?? 40) - 20) / 300) - 0.1 * microbial) + 0.2 * gauss(r), 1, 14)),
+      nitrate_mg_l: r1(clip(1.2 + 6 * microbial * r() + 0.5 * gauss(r), 0.1, 60)),
+      ecoli_cfu_100ml: ecoli,
+    };
+    const tlf = r1(clip(0.6 + 1.4 * Math.log10(ecoli + 1) + 0.3 * gauss(r), 0.2, 20));   // tryptophan-like fluorescence, ppb (real-time faecal proxy)
+    const field = verdict(readings);
+    const after = safetyScore({ ...inp, wqi: field.wqi.score, ecoli, daysSinceTest: 0 });
+    // like for like: conductivity is measured by the sonde and predicted by the satellite chemistry model
+    const satC = chem.conductivity_us_cm ?? null, droneC = readings.conductivity_us_cm;
+    const diffPct = satC ? Math.round((droneC / satC - 1) * 100) : null;
+    const agrees = satC ? Math.abs(Math.log(droneC / satC)) < 0.3 : null;
+    const explain = [
+      L(`Sonde dip at ${s.name}: pH ${readings.ph}, turbidity ${readings.turbidity_ntu} NTU, conductivity ${readings.conductivity_us_cm} µS/cm, ${readings.water_temp_c} °C, oxygen ${readings.dissolved_oxygen_mg_l} mg/L.`,
+        `Prélèvement à ${s.name} : pH ${readings.ph}, turbidité ${readings.turbidity_ntu} NTU, conductivité ${readings.conductivity_us_cm} µS/cm, ${readings.water_temp_c} °C, oxygène ${readings.dissolved_oxygen_mg_l} mg/L.`),
+      ecoli ? L(`Fluorescence ${tlf} ppb and the rapid assay find E. coli (${ecoli} CFU/100 mL). Bottles sealed for lab confirmation.`, `Fluorescence ${tlf} ppb et test rapide : E. coli détecté (${ecoli} UFC/100 mL). Flacons scellés pour confirmation au laboratoire.`)
+        : L(`Fluorescence ${tlf} ppb, rapid assay negative for E. coli. Bottles sealed for lab confirmation.`, `Fluorescence ${tlf} ppb, test rapide négatif pour E. coli. Flacons scellés pour confirmation au laboratoire.`),
+      diffPct == null ? L('No satellite chemistry estimate for this site today: the reading becomes its first reference.', "Pas d'estimation chimique satellite aujourd'hui pour ce site : la mesure devient sa première référence.")
+        : agrees ? L(`Conductivity ${droneC} µS/cm vs ${Math.round(satC)} predicted by the satellite model (${diffPct > 0 ? '+' : ''}${diffPct}%): they agree. Reading queued for model retraining.`, `Conductivité ${droneC} µS/cm contre ${Math.round(satC)} prévue par le modèle satellite (${diffPct > 0 ? '+' : ''}${diffPct} %) : concordants. Mesure mise en file pour réentraîner le modèle.`)
+          : L(`Conductivity ${droneC} µS/cm vs ${Math.round(satC)} predicted by the satellite model (${diffPct > 0 ? '+' : ''}${diffPct}%): they disagree. The drone reading wins; flagged for model review.`, `Conductivité ${droneC} µS/cm contre ${Math.round(satC)} prévue par le modèle satellite (${diffPct > 0 ? '+' : ''}${diffPct} %) : écart. La mesure du drone l'emporte ; signalé pour révision du modèle.`),
+      L(`Safety Score ${Math.round(s.score.score)} → ${Math.round(after.score)} (${after.level}).`, `Score de sécurité ${Math.round(s.score.score)} → ${Math.round(after.score)} (${LVL_FR[after.level]}).`),
+    ];
+    return { simulated: true, site_id: siteId, drone_id: droneId, taken_at: now().toISOString(), surface, readings, tlf_ppb: tlf, air_temp_c: air,
+      field: { level: field.level, wqi: field.wqi.score, limiting: field.wqi.limiting },
+      before: { score: s.score.score, level: s.score.level }, after: { score: after.score, level: after.level, drivers: after.drivers, advice: after.advice },
+      agreement: { parameter: 'conductivity_us_cm', satellite: satC == null ? null : Math.round(satC), drone: droneC, diff_pct: diffPct, agrees }, explain,
+      response: respond(s, after) };
+  }
+
+  // ---------------------------------------------------------------- RESPONSE agent
+  function respond(s, after) {
+    const worse = ['boil', 'unsafe'].includes(after.level);
+    const sms = { en: `JalMaji ${s.city}: ${({ safe: 'OK', caution: 'CAUTION', boil: 'BOIL WATER', unsafe: 'DO NOT DRINK' })[after.level]} at ${s.name}. ${after.advice.en}`,
+      fr: `JalMaji ${s.city} : ${({ safe: 'OK', caution: 'PRUDENCE', boil: 'FAITES BOUILLIR', unsafe: 'NE PAS BOIRE' })[after.level]} à ${s.name}. ${after.advice.fr}` };
+    const tabs = Math.ceil(((s.population_served || 5000) * 0.02) / 20) * 20;   // a first drop for 2% of households, 20-tablet strips
+    return { needs_approval: worse, level: after.level, sms,
+      actions: worse ? [
+        { kind: 'advisory', title: L(`Issue a ${after.level === 'unsafe' ? '"do not drink"' : 'boil-water'} advisory for ${s.name}`, `Émettre un avis ${after.level === 'unsafe' ? '« ne pas boire »' : "« faire bouillir l'eau »"} pour ${s.name}`) },
+        { kind: 'courier', title: L(`Fly ${Math.min(tabs, 400)} chlorine tablets to the health centre in ${s.city}`, `Livrer ${Math.min(tabs, 400)} comprimés de chlore au centre de santé de ${s.city}`), tablets: Math.min(tabs, 400) },
+        { kind: 'lab', title: L('Send the sealed bottles to the regional lab for confirmation', 'Envoyer les flacons scellés au laboratoire régional pour confirmation') },
+      ] : [{ kind: 'log', title: L('Record the result; no public action needed', 'Enregistrer le résultat ; aucune action publique nécessaire') }] };
+  }
+
+  return { plan, sample, terrain, rivers, watch, weather };
+}
