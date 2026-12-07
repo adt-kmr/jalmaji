@@ -69,3 +69,88 @@ export function createIvr({ pilot, engine, reports, ttlMs = 15 * 60e3 }) {
     return `JalMaji ${l.name}: ${head[l.level]} (${Math.round(l.score)}/100). ${l.advice}`.slice(0, 300);
   };
 
+  /**
+   * One turn of the call. `input` is what the caller did: digits typed (string), or { text } spoken.
+   * Returns what to say, what to expect next, and side effects (sms, report) for the channel to deliver.
+   */
+  async function turn(id, input = null, ctx = {}) {
+    sweep();
+    let st = id && sessions.get(id);
+    if (!st) { st = { id: randomUUID(), state: 'lang', lang: 'en', at: Date.now(), lat: ctx.lat ?? null, lon: ctx.lon ?? null }; sessions.set(st.id, st);
+      return { session: st.id, say: [S.en.welcome, S.en.lang], lang: 'en', expect: { digits: 1 } }; }
+    st.at = Date.now();
+    if (ctx.lat != null) { st.lat = ctx.lat; st.lon = ctx.lon; }
+    const L = () => S[st.lang], out = (say, expect, extra = {}) => ({ session: st.id, say: [].concat(say), lang: st.lang, expect, ...extra });
+    const menu = (pre = []) => { st.state = 'menu'; return out([...pre, L().menu], { digits: 8, finishOn: '#', speech: true }); };
+    const after = (pre, extra = {}) => { st.state = 'after'; return out([...pre, L().after], { digits: 1 }, extra); };
+    const digits = typeof input === 'string' ? input.replace(/[^0-9*#]/g, '') : '';
+    const spoken = input && typeof input === 'object' && input.text ? String(input.text).slice(0, 80) : null;
+
+    switch (st.state) {
+      case 'lang':
+        if (digits === '1' || digits === '2') { st.lang = digits === '2' ? 'fr' : 'en'; return menu(); }
+        return out([S.en.invalid, S.en.lang], { digits: 1 });
+
+      case 'menu': {
+        if (spoken) {   // a town or water point said out loud
+          const q = spoken.toLowerCase();
+          const hit = sites().find((s) => q.includes(s.city.toLowerCase()) || q.includes(s.name.toLowerCase().split(' ')[0]));
+          if (hit) return after([sayVerdict(st, hit.name, hit.score)]);
+          const places = await engine.search(spoken).catch(() => []);
+          if (!places.length) return menu([L().unknownCode]);
+          const p = places[0], r = await engine.assess(p.lat, p.lon, { name: p.name });
+          return after([sayVerdict(st, `${p.name}${p.country ? `, ${p.country}` : ''}`, r.score)], { checked: { lat: p.lat, lon: p.lon, name: p.name } });
+        }
+        const d = digits.replace('#', '');
+        if (d === '0') {
+          if (st.lat == null) return menu([L().noLocation]);
+          const r = await engine.assess(st.lat, st.lon);
+          return after([sayVerdict(st, r.country?.name ? (st.lang === 'fr' ? `Votre position, ${r.country.name}` : `Your location, ${r.country.name}`) : '', r.score)]);
+        }
+        if (d === '7') { st.state = 'reportCode'; return out(L().reportCode, { digits: 8, finishOn: '#' }); }
+        const s = byKeypad(d);
+        if (!s) return menu([L().unknownCode]);
+        st.site = s.id;
+        return after([sayVerdict(st, s.name, s.score)]);
+      }
+
+      case 'after':
+        if (digits === '1') return after([sayVerdict(st, st.last.name, { score: st.last.score, level: st.last.level, drivers: st.last.why ? [{ [st.lang]: st.last.why }] : [], advice: { [st.lang]: st.last.advice } })]);
+        if (digits === '2') { sessions.delete(st.id); return out(L().sms, null, { end: true, sms: smsText(st) }); }
+        if (digits === '3') { if (!st.site) { st.state = 'reportCode'; return out(L().reportCode, { digits: 8, finishOn: '#' }); } st.state = 'report'; return out(L().report, { digits: 1 }); }
+        if (digits === '0') return menu();
+        return after([L().invalid]);
+
+      case 'reportCode': {
+        const s = byKeypad(digits.replace('#', ''));
+        if (!s) return out([L().unknownCode, L().reportCode], { digits: 8, finishOn: '#' });
+        st.site = s.id; st.state = 'report'; return out(L().report, { digits: 1 });
+      }
+
+      case 'report': {
+        const k = KINDS[+digits - 1];
+        if (!k) return out([L().invalid, L().report], { digits: 1 });
+        const row = reports.add({ site_id: st.site, kind: k, note: st.lang === 'fr' ? 'Signalé par téléphone (JalMaji appel)' : 'Reported by phone (JalMaji call line)' });
+        const ref = String(row.id || row.created_at || Date.now()).replace(/[^0-9A-Za-z]/g, '').slice(-4).toUpperCase();
+        sessions.delete(st.id);
+        return out(L().thanks(ref), null, { end: true, report: { site_id: st.site, kind: k, ref } });
+      }
+      default: sessions.delete(st.id); return out(L().bye, null, { end: true });
+    }
+  }
+
+  /** Africa's Talking voice callback: same flow, spoken by the provider over a real phone line. */
+  async function voiceXml({ sessionId, dtmfDigits }) {
+    const key = `at:${sessionId}`;
+    const st0 = sessions.get(key);
+    const r = await turn(st0 ? key : null, dtmfDigits || null);
+    if (!st0 && r.session) { const s = sessions.get(r.session); sessions.delete(r.session); s.id = key; sessions.set(key, s); }
+    const x = (s) => String(s).replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
+    const voice = r.lang === 'fr' ? ' voice="fr-FR-Standard-A"' : '';
+    const say = r.say.map((s) => `<Say${voice}>${x(s)}</Say>`).join('');
+    if (r.end || !r.expect) return `<?xml version="1.0" encoding="UTF-8"?><Response>${say}</Response>`;
+    return `<?xml version="1.0" encoding="UTF-8"?><Response><GetDigits timeout="20" numDigits="${r.expect.digits}"${r.expect.finishOn ? ` finishOnKey="${r.expect.finishOn}"` : ''}>${say}</GetDigits></Response>`;
+  }
+
+  return { turn, voiceXml, keypadCodes: () => sites().map((s) => ({ id: s.id, name: s.name, city: s.city, keypad: s.keypad })) };
+}
