@@ -1,0 +1,26 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    environment:
+      PORT: 3000
+      ML_API_URL: http://api:8000
+    ports:
+      - "3000:3000"
+    volumes:
+      - web-data:/app/web/data-runtime
+    depends_on:
+      - api
+
+volumes:
+  web-data:
