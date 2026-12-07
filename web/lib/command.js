@@ -66,3 +66,70 @@ const LVL_FR = { safe: 'sûr', caution: 'prudence', boil: 'à bouillir', unsafe:
 
 export function createCommand({ pilot, getJSON, now = () => new Date() }) {
   // ---------------------------------------------------------------- live inputs
+  const allHubs = (pads = []) => [...HUBS, ...pads.map((p) => PADS[p]).filter(Boolean)];
+
+  async function weather(points) {   // one request for every hub and site: wind, gusts, rain, visibility now + next 6 h
+    const lat = points.map((p) => p.lat.toFixed(3)).join(','), lon = points.map((p) => p.lon.toFixed(3)).join(',');
+    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,weather_code,visibility,cloud_cover&hourly=wind_gusts_10m,precipitation_probability&forecast_hours=6&wind_speed_unit=ms&timezone=GMT`, { ttl: 30 * MIN });
+    const arr = Array.isArray(j) ? j : [j];
+    return Object.fromEntries(points.map((p, i) => {
+      const c = arr[i]?.current || {}, h = arr[i]?.hourly || {};
+      const w = { time: c.time, temp_c: c.temperature_2m, wind_ms: c.wind_speed_10m, gust_ms: c.wind_gusts_10m, rain_mm: c.precipitation, code: c.weather_code, visibility_m: c.visibility, cloud: c.cloud_cover,
+        gust_6h_ms: h.wind_gusts_10m ? Math.max(...h.wind_gusts_10m.filter((x) => x != null)) : null, rain_prob_6h: h.precipitation_probability ? Math.max(...h.precipitation_probability.filter((x) => x != null)) : null };
+      return [p.key, { ...w, ...flyable(w) }];
+    }));
+  }
+
+  function flyable(w) {
+    if (w.gust_ms == null) return { go: true, caution: true, why: L('no weather data: fly with caution', 'pas de données météo : vol prudent') };
+    if (w.code >= 95) return { go: false, why: L('thunderstorm', 'orage') };
+    if (w.gust_ms > LIMITS.gust_ms) return { go: false, why: L(`gusts ${r1(w.gust_ms)} m/s (limit ${LIMITS.gust_ms})`, `rafales ${r1(w.gust_ms)} m/s (limite ${LIMITS.gust_ms})`) };
+    if (w.rain_mm > LIMITS.rain_mm) return { go: false, why: L(`rain ${r1(w.rain_mm)} mm/h`, `pluie ${r1(w.rain_mm)} mm/h`) };
+    if (w.visibility_m != null && w.visibility_m < LIMITS.visibility_m) return { go: false, why: L(`visibility ${Math.round(w.visibility_m)} m (dust haze)`, `visibilité ${Math.round(w.visibility_m)} m (brume sèche)`) };
+    if (w.gust_ms > LIMITS.gust_caution_ms || (w.gust_6h_ms ?? 0) > LIMITS.gust_ms) return { go: true, caution: true, why: L(`gusts up to ${r1(Math.max(w.gust_ms, w.gust_6h_ms ?? 0))} m/s in the next 6 h: short window`, `rafales jusqu'à ${r1(Math.max(w.gust_ms, w.gust_6h_ms ?? 0))} m/s dans les 6 h : fenêtre courte`) };
+    return { go: true, caution: false, why: L(`gusts ${r1(w.gust_ms)} m/s, visibility ${w.visibility_m != null ? Math.round(w.visibility_m / 1000) + ' km' : 'n/a'}`, `rafales ${r1(w.gust_ms)} m/s, visibilité ${w.visibility_m != null ? Math.round(w.visibility_m / 1000) + ' km' : 'n/d'}`) };
+  }
+
+  let terrainP = null;
+  async function terrain() {   // elevation every 0.5° over the pilot area (Copernicus DEM via Open-Meteo), kept on disk for a year
+    terrainP ||= (async () => {
+      const lat0 = 1.5, lat1 = 13.5, lon0 = 8.0, lon1 = 16.5, step = 0.5;
+      const rows = Math.round((lat1 - lat0) / step) + 1, cols = Math.round((lon1 - lon0) / step) + 1, pts = [];
+      for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) pts.push([r1(lat1 - i * step), r1(lon0 + j * step)]);
+      const elev = [];
+      for (let k = 0; k < pts.length; k += 100) {   // the API takes 100 points per call; asked one after the other
+        const c = pts.slice(k, k + 100);
+        const j = await getJSON(`https://api.open-meteo.com/v1/elevation?latitude=${c.map((p) => p[0]).join(',')}&longitude=${c.map((p) => p[1]).join(',')}`, { ttl: 365 * D });
+        elev.push(...j.elevation);
+      }
+      return { lat0, lat1, lon0, lon1, step, rows, cols, elevation: elev.map((e) => Math.max(0, Math.round(e))), source: 'Copernicus DEM GLO-90 via Open-Meteo elevation API' };
+    })().catch((e) => { terrainP = null; throw e; });
+    return terrainP;
+  }
+
+  let riversP = null;
+  async function rivers() {   // the main rivers of Cameroon from OpenStreetMap, thinned to ~1.5 km between points
+    riversP ||= (async () => {
+      const names = 'Sanaga|Wouri|Nyong|Bénoué|Benue|Logone|Chari|Mbam|Lom|Ntem|Faro|Vina|Dja|Noun|Mungo|Kadéï|Sangha|Boumba|Djérem';
+      const qry = `[out:json][timeout:90];way["waterway"="river"]["name"~"${names}"](1.6,8.4,13.2,16.4);out geom qt;`;
+      let last;
+      for (const host of ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter']) {
+        try {
+          const j = await getJSON(host, { method: 'POST', body: `data=${encodeURIComponent(qry)}`, headers: { 'content-type': 'application/x-www-form-urlencoded' }, ttl: 365 * D, timeoutMs: 95000 });
+          if (!j.elements) throw new Error('Overpass returned no elements');
+          const lines = [];
+          for (const e of j.elements) {
+            const g = e.geometry || []; if (g.length < 2) continue;
+            const pts = [[g[0].lon, g[0].lat]];
+            for (const p of g.slice(1)) { const q = pts.at(-1); if (Math.hypot(p.lon - q[0], p.lat - q[1]) > 0.014) pts.push([+p.lon.toFixed(3), +p.lat.toFixed(3)]); }
+            const z = g.at(-1); pts.push([+z.lon.toFixed(3), +z.lat.toFixed(3)]);
+            lines.push({ name: e.tags.name.replace(/ River$/, '').replace(/^Le /, '').replace(/ شاري$/, ''), pts });
+          }
+          return { lines, source: '© OpenStreetMap contributors (ODbL)' };
+        } catch (e) { last = e; }
+      }
+      throw last;
+    })().catch((e) => { riversP = null; throw e; });
+    return riversP;
+  }
+
