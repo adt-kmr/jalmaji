@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#050f12">
+<title data-i18n-title="JalMaji · Command">JalMaji · Command</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/theme.js"></script>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/command.css"></head>
+<body class="cmd-body"><a class="skip" href="#cmd-main" data-i18n="Skip to content">Skip to content</a>
+<header class="top cmd-top"><a href="/" class="brand">JalMaji <span class="tag" data-i18n="Command">Command</span></a>
+  <span class="cmd-sim" data-i18n="SIMULATION: drones not built yet · live data">SIMULATION: drones not built yet · live data</span>
+  <div class="cmd-clock" aria-label="Simulated clock"><span id="clock">--:--</span><small id="date"></small></div>
+  <div class="cmd-speed" role="group" aria-label="Simulation speed">
+    <button type="button" id="pause" aria-pressed="false" title="Pause (space)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor"/></svg></button>
+    <button type="button" data-speed="10">10×</button><button type="button" data-speed="60" class="on">60×</button><button type="button" data-speed="240">240×</button>
+  </div>
+  <label class="cmd-auto"><input type="checkbox" id="auto"> <span data-i18n="Autonomous mode">Autonomous mode</span></label>
+  <button type="button" class="cmd-snd" id="sound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z" fill="currentColor"/></svg></button>
+  <button type="button" class="btn cmd-launch" id="launch" disabled data-i18n="Launch sortie">Launch sortie</button>
+  <nav class="l-nav" aria-label="Main"><a href="/explore" data-i18n="Public view">Public view</a><a href="/dashboard" data-i18n="Dashboard">Dashboard</a></nav>
+</header>
+
+<main id="cmd-main" class="cmd" tabindex="-1">
+  <section class="cmd-stage" aria-label="Theatre">
+    <canvas id="theatre" aria-label="3D map of Cameroon with the drone swarm" role="img"></canvas>
+    <div id="labels" class="th-labels" aria-hidden="true"></div>
+    <div class="cmd-legend" aria-hidden="true">
+      <span><i class="dot t-scout"></i><span data-i18n="Scout">Scout</span></span><span><i class="dot t-sampler"></i><span data-i18n="Sampler">Sampler</span></span>
+      <span><i class="dot t-relay"></i><span data-i18n="Relay">Relay</span></span><span><i class="dot t-courier"></i><span data-i18n="Courier">Courier</span></span>
+      <span class="sep"></span><span><i class="bar l-safe"></i><span data-i18n="Safe">Safe</span></span><span><i class="bar l-caution"></i><span data-i18n="Caution">Caution</span></span><span><i class="bar l-boil"></i><span data-i18n="Boil first">Boil first</span></span><span><i class="bar l-unsafe"></i><span data-i18n="Unsafe">Unsafe</span></span>
+    </div>
+    <p class="cmd-hint" data-i18n="Drag to turn · right-drag to move · scroll to zoom · click a drone to follow it · Esc for the whole country">Drag to turn · right-drag to move · scroll to zoom · click a drone to follow it · Esc for the whole country</p>
+    <div class="cmd-missions" id="missions" aria-label="Missions"></div>
+  </section>
+
+  <aside class="cmd-left" aria-label="Agents">
+    <div class="cmd-approvals" id="approvals" aria-live="polite"></div>
+    <h2 class="cmd-h"><span data-i18n="Agents">Agents</span> <small data-i18n="who decided what, and why">who decided what, and why</small></h2>
+    <ol class="cmd-agents" id="agents-key"></ol>
+    <ol class="cmd-feed" id="feed" aria-live="polite" aria-relevant="additions"></ol>
+  </aside>
+
+  <aside class="cmd-right" aria-label="Fleet">
+    <div class="cmd-card" id="detail"></div>
+    <h2 class="cmd-h"><span data-i18n="Fleet">Fleet</span> <small id="fleet-sum"></small></h2>
+    <div class="cmd-fleet" id="fleet"></div>
+  </aside>
+
+  <div class="cmd-boot" id="boot" role="dialog" aria-modal="true" aria-labelledby="boot-t">
+    <div class="cmd-boot-in">
+      <p class="eyebrow" data-i18n="JalMaji Command · administrator">JalMaji Command · administrator</p>
+      <h1 id="boot-t" data-i18n="A swarm that tests the water.">A swarm that tests the water.</h1>
+      <p class="cmd-boot-lead" data-i18n="Five AI agents watch every water point, plan flights around the real weather, send drones to dip a probe in the water, read the result on board, and ask you before anything reaches the public.">Five AI agents watch every water point, plan flights around the real weather, send drones to dip a probe in the water, read the result on board, and ask you before anything reaches the public.</p>
+      <ol class="cmd-boot-log" id="boot-log"></ol>
+      <p class="cmd-boot-note" data-i18n="The drones and their sensor readings are simulated: this is what the system will look like with hardware. Everything they plan from is real and live today.">The drones and their sensor readings are simulated: this is what the system will look like with hardware. Everything they plan from is real and live today.</p>
+      <button type="button" class="btn" id="enter" disabled data-i18n="Enter command">Enter command</button>
+    </div>
+  </div>
+
+  <div class="cmd-report" id="report" role="dialog" aria-modal="true" aria-labelledby="rep-t" hidden><div class="cmd-report-in" id="report-in"></div></div>
+</main>
+<div id="live" class="sr" role="status" aria-live="polite"></div><script type="module" src="/command.js"></script></body></html>
