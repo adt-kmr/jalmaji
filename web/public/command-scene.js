@@ -81,3 +81,61 @@ export async function mountTheatre(canvas, labelsEl, { terrain, rivers, onPick, 
   c2.lineWidth = 2.2; c2.strokeStyle = 'rgba(255,236,200,.75)'; c2.setLineDash([7, 4]);
   for (const poly of polys) for (const ring of poly) { c2.beginPath(); ring.forEach(([lo, la], k) => (k ? c2.lineTo(px(lo), py(la)) : c2.moveTo(px(lo), py(la)))); c2.stroke(); }
   c2.setLineDash([]);
+  const map = new THREE.CanvasTexture(tex); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+
+  const SEG_X = 180, SEG_Z = Math.round(SEG_X * Dp / W);
+  const geo = new THREE.PlaneGeometry(W, Dp, SEG_X, SEG_Z); geo.rotateX(-Math.PI / 2); geo.translate(xa + W / 2, 0, za + Dp / 2);
+  const pos = geo.attributes.position;
+  const latOf = (z) => LAT0 - z / KZ, lonOf = (x) => LON0 + x / KX;
+  for (let k = 0; k < pos.count; k++) pos.setY(k, ground(latOf(pos.getZ(k)), lonOf(pos.getX(k))));
+  geo.computeVertexNormals();
+  const land = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, roughness: 0.92, metalness: 0.02 }));
+  scene.add(land);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(W, Dp), new THREE.MeshStandardMaterial({ color: 0x0a3a48, transparent: true, opacity: 0.78, roughness: 0.25, metalness: 0.3 }));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(xa + W / 2, -0.05, za + Dp / 2); scene.add(sea);
+  // diorama sides: the tile floats over a grid, like a war-room table
+  const skirt = new THREE.Group(), sideMat = new THREE.MeshStandardMaterial({ color: 0x0c2328, roughness: 0.8 });
+  const edge = (pts) => {
+    const v = []; for (let k = 0; k < pts.length - 1; k++) { const [x1, y1, z1] = pts[k], [x2, y2, z2] = pts[k + 1]; v.push(x1, y1, z1, x2, y2, z2, x1, -4, z1, x2, y2, z2, x2, -4, z2, x1, -4, z1); }
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); gg.computeVertexNormals();
+    skirt.add(new THREE.Mesh(gg, sideMat));
+  };
+  const N = 120, line = (f) => Array.from({ length: N + 1 }, (_, k) => f(k / N));
+  edge(line((t) => { const x = xa + W * t, z = za; return [x, ground(latOf(z), lonOf(x)), z]; }));
+  edge(line((t) => { const x = xa + W * t, z = zb; return [x, ground(latOf(z), lonOf(x)), z]; }));
+  edge(line((t) => { const z = za + Dp * t, x = xa; return [x, ground(latOf(z), lonOf(x)), z]; }));
+  edge(line((t) => { const z = za + Dp * t, x = xb; return [x, ground(latOf(z), lonOf(x)), z]; }));
+  sideMat.side = THREE.DoubleSide; scene.add(skirt);
+  const grid = new THREE.GridHelper(700, 70, 0x1b5560, 0x0e2e35); grid.position.y = -4.2; scene.add(grid);
+
+  // ---------------------------------------------------------------- labels (HTML, crisp at any zoom)
+  const labels = [];
+  function label(html, cls, getPos) { const el = document.createElement('div'); el.className = `th-label ${cls}`; el.innerHTML = html; labelsEl.append(el); const L = { el, getPos, show: true }; labels.push(L); return L; }
+  const v3 = new THREE.Vector3();
+  function placeLabels() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    for (const L of labels) {
+      if (!L.show) { L.el.style.opacity = 0; continue; }
+      L.getPos(v3); const dist = v3.distanceTo(camera.position); v3.project(camera);
+      const vis = v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1;
+      L.el.style.opacity = vis ? (L.el.classList.contains('lb-drone') ? 1 : Math.max(0.25, Math.min(1, 220 / dist))) : 0;
+      L.el.style.transform = `translate(${((v3.x + 1) / 2) * w}px, ${((1 - v3.y) / 2) * h}px)`;
+    }
+  }
+
+  // ---------------------------------------------------------------- hubs and sites
+  const pickables = [], hubs = new Map(), sites = new Map();
+  const at = (lat, lon, up = 0) => { const [x, z] = xz(lat, lon); return new THREE.Vector3(x, ground(lat, lon) + up, z); };
+  function addHub(h, { nofly = false, forward = false } = {}) {
+    const grp = new THREE.Group(); grp.position.copy(at(h.lat, h.lon, 0.05));
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.3, 0.22, 6), new THREE.MeshStandardMaterial({ color: 0x14323a, roughness: 0.5, metalness: 0.4 }));
+    const ringMat = new THREE.MeshBasicMaterial({ color: nofly ? 0xe5484d : forward ? 0xffd27a : 0x3fc1d6, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.38, 6), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.13;
+    const hl = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 6, 24), new THREE.MeshBasicMaterial({ color: 0xeaf6f6 })); hl.rotation.x = Math.PI / 2; hl.position.y = 0.14;
+    grp.add(pad, ring, hl); scene.add(grp);
+    const lb = label(`<b>${h.name}</b><small>${h.id}${nofly ? ' · NO-FLY' : forward ? ' · FWD' : ''}</small>`, `lb-hub${nofly ? ' nofly' : ''}`, (v) => v.copy(grp.position).setY(grp.position.y + 1.2));
+    const rec = { grp, ring, ringMat, lb, flash: 0 }; hubs.set(h.id, rec);
+    pad.userData.pick = { kind: 'hub', id: h.id }; pickables.push(pad);
+    if (forward && !calm) { grp.scale.setScalar(0.01); rec.grow = 0; }
+    return rec;
+  }
