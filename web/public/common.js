@@ -89,3 +89,56 @@ export async function api(path, { method = 'GET', body } = {}) {
 
 function drawToggles() {
   const lb = $('#lang-toggle'); if (lb) { lb.innerHTML = `<span${LANG === 'en' ? ' class="on"' : ''}>English</span> / <span${LANG === 'fr' ? ' class="on"' : ''}>Français</span>`; lb.setAttribute('aria-label', LANG === 'fr' ? 'Switch to English' : 'Passer en français'); }
+  const tb = $('#theme-toggle'); if (tb) { const dark = document.documentElement.dataset.theme === 'dark'; tb.innerHTML = dark ? IC.sun : IC.moon; const lab = dark ? t('Switch to light mode') : t('Switch to dark mode'); tb.setAttribute('aria-label', lab); tb.title = lab; }
+}
+
+/** Header toggles + static translation; call once per page. */
+export function initPage() {
+  const top = $('header.top');
+  if (top) {
+    const brand = $('.brand', top); if (brand && !brand.querySelector('.logo')) brand.insertAdjacentHTML('afterbegin', LOGO);
+    const tb = document.createElement('button'); tb.id = 'theme-toggle'; tb.type = 'button'; tb.className = 'theme-toggle';
+    tb.onclick = () => { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; try { localStorage.setItem('jalmaji.theme', n); } catch { /* */ } drawToggles(); for (const f of listeners) f(); };
+    const lb = document.createElement('button'); lb.id = 'lang-toggle'; lb.type = 'button'; lb.className = 'lang-toggle'; lb.onclick = () => setLang(LANG === 'fr' ? 'en' : 'fr');
+    top.append(tb, lb);
+  }
+  applyStatic(); drawToggles(); initFx();
+}
+
+// ---- design-system interactions (nothing here is needed to use the app; all stop for reduced motion) ----
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function tiltOne(el) {
+  if (el.dataset.tilt) return; el.dataset.tilt = '1'; el.classList.add('tilt');
+  el.addEventListener('pointermove', (e) => {
+    if (calm.matches || e.pointerType !== 'mouse') return;
+    const r = el.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5, max = r.width > 500 ? 2 : 5;
+    el.classList.add('tilting');
+    el.style.setProperty('--tx', (-py).toFixed(3)); el.style.setProperty('--ty', px.toFixed(3)); el.style.setProperty('--ta', (Math.hypot(px, py) * 2 * max).toFixed(2) + 'deg');
+    el.style.setProperty('--mx', ((px + 0.5) * 100).toFixed(1) + '%'); el.style.setProperty('--my', ((py + 0.5) * 100).toFixed(1) + '%');
+  });
+  el.addEventListener('pointerleave', () => { el.classList.remove('tilting'); el.style.setProperty('--ta', '0deg'); });
+}
+function stickerOne(st) {
+  if (st.dataset.drag) return; st.dataset.drag = '1';
+  let sx = 0, sy = 0, ox = 0, oy = 0, lastX = 0, drag = false;
+  const cur = (k) => parseFloat(st.style.getPropertyValue(k)) || 0;
+  st.addEventListener('pointerdown', (e) => { drag = true; st.setPointerCapture(e.pointerId); st.classList.add('lifted'); sx = e.clientX; sy = e.clientY; lastX = e.clientX; ox = cur('--dx'); oy = cur('--dy'); });
+  st.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const h = st.parentElement.getBoundingClientRect(), r = st.getBoundingClientRect(), bl = r.left - cur('--dx'), bt = r.top - cur('--dy');
+    st.style.setProperty('--dx', Math.max(h.left - bl + 4, Math.min(h.right - bl - r.width - 4, ox + e.clientX - sx)) + 'px');
+    st.style.setProperty('--dy', Math.max(h.top - bt + 4, Math.min(h.bottom - bt - r.height - 4, oy + e.clientY - sy)) + 'px');
+    if (!calm.matches) st.style.setProperty('--bend', Math.max(-14, Math.min(14, (e.clientX - lastX) * 1.5)).toFixed(1) + 'deg');
+    lastX = e.clientX;
+  });
+  const drop = () => { if (!drag) return; drag = false; st.classList.remove('lifted'); st.style.setProperty('--bend', '0deg'); };
+  st.addEventListener('pointerup', drop); st.addEventListener('pointercancel', drop);
+}
+const TILT = '.l-box, .hl, .door, .stat, .chem div';
+const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('is-visible'); io.unobserve(e.target); } }), { threshold: 0.15 }) : null;
+function applyFx() {
+  $$(TILT).forEach(tiltOne); $$('.sticker').forEach(stickerOne);
+  $$('.reveal:not([data-obs]), .hero-art:not([data-obs])').forEach((el) => { el.dataset.obs = '1'; if (io) io.observe(el); else el.classList.add('is-visible'); });
+}
+let queued = false;
+function initFx() { applyFx(); new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; applyFx(); }); } }).observe(document.body, { childList: true, subtree: true }); }
