@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b7285">
+<title data-i18n-title="JalMaji · Is my water safe?">JalMaji · Is my water safe?</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"></head>
+<body><a class="skip" href="#app" data-i18n="Skip to content">Skip to content</a>
+<header class="top"><a href="/" class="brand">JalMaji <span class="tag" data-i18n="Community Alerts">Community Alerts</span></a>
+  <nav class="l-nav" aria-label="Main"><a href="/explore" data-i18n="Explore">Explore</a><a href="/call" data-i18n="Call">Call</a><a href="/dashboard" data-i18n="Dashboard">Dashboard</a><a href="/field" data-i18n="Field Kit">Field Kit</a><a href="/alerts" aria-current="page" data-i18n="Community Alerts">Community Alerts</a></nav></header>
+<main id="app" class="phone" tabindex="-1">
+  <section class="card">
+    <p class="eyebrow"><span data-i18n="Is my water safe?">Is my water safe?</span> <span class="fr">mon eau est-elle sûre ?</span></p>
+    <h1 style="margin-top:0" data-i18n="Check your water point">Check your water point</h1>
+    <p class="hint" data-i18n="Type the code painted on your water point (for example DLA-WOU), or choose your town.">Type the code painted on your water point (for example DLA-WOU), or choose your town.</p>
+    <form id="cf" class="code-form"><label for="code" class="sr" data-i18n="Water point code">Water point code</label>
+      <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" placeholder="DLA-WOU">
+      <label for="town" data-i18n="Or choose your town">Or choose your town</label><select id="town"></select>
+      <button class="btn primary big" style="margin-top:.8rem" data-i18n="Show status">Show status</button><p id="err" class="err" role="alert"></p></form>
+  </section>
+  <section id="status" aria-live="polite"></section>
+  <section class="card" id="report" hidden aria-labelledby="rp-t">
+    <h2 id="rp-t" class="panel-title" data-i18n="Report a problem">Report a problem</h2>
+    <p class="hint" data-i18n="Anonymous. Your report goes to the water and health teams for this point.">Anonymous. Your report goes to the water and health teams for this point.</p>
+    <form id="rf"><fieldset style="border:0;padding:0;margin:0"><legend class="sr" data-i18n="What did you notice?">What did you notice?</legend><div class="kinds" id="kinds"></div></fieldset>
+      <label for="rnote" data-i18n="Details (optional)">Details (optional)</label><textarea id="rnote" rows="2" maxlength="500"></textarea>
+      <button class="btn clay big" style="margin-top:.8rem" data-i18n="Send report">Send report</button><p id="rmsg" role="status"></p></form>
+  </section>
+  <section class="card"><h2 class="panel-title" data-i18n="Make water safer at home">Make water safer at home</h2>
+    <ol class="steps-list">
+      <li data-i18n="Let cloudy water settle, then pour it through a clean cloth.">Let cloudy water settle, then pour it through a clean cloth.</li>
+      <li data-i18n="Boil for at least 1 minute, or add chlorine (one tablet or the dose on the bottle) and wait 30 minutes.">Boil for at least 1 minute, or add chlorine (one tablet or the dose on the bottle) and wait 30 minutes.</li>
+      <li data-i18n="Store in a clean, covered container with a tap or a ladle; never dip cups or hands.">Store in a clean, covered container with a tap or a ladle; never dip cups or hands.</li>
+      <li data-i18n="Wash hands with soap after the toilet and before cooking or feeding a child.">Wash hands with soap after the toilet and before cooking or feeding a child.</li>
+    </ol>
+    <p class="hint"><a href="/lab" data-i18n="Practise in the Safe Water Lab →">Practise in the Safe Water Lab →</a></p></section>
+</main>
+<div id="live" class="sr" role="status" aria-live="polite"></div><script type="module" src="/alerts.js"></script></body></html>
