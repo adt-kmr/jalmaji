@@ -123,3 +123,80 @@ data: ${JSON.stringify(data)}
     catch { res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, JalMaji is not available right now.</Say></Response>'); }
   });
 
+  // JalMaji Command (administrator view): the agentic drone swarm. Drones and their readings are simulated;
+  // the data the agents plan from is live. Nothing here is written to the real field records.
+  app.get('/api/command/plan', live(async (req, res) => {
+    const pads = String(req.query.pads || '').toUpperCase().split(',').filter((p) => /^[A-Z]{3}$/.test(p));
+    try { res.json(await command.plan({ pads })); } catch (e) { res.status(502).json({ error: 'Planning failed: ' + e.message }); }
+  }));
+  app.post('/api/command/sample', limit, live(async (req, res) => {
+    const b = req.body || {};
+    try { res.json(await command.sample(String(b.site_id || '').toUpperCase(), b.drone_id ? String(b.drone_id).slice(0, 12) : null)); }
+    catch (e) { res.status(e.status || 502).json({ error: e.status ? e.message : 'Analysis failed' }); }
+  }));
+  app.get('/api/command/terrain', wrap(() => command.terrain()));
+  app.get('/api/command/rivers', wrap(() => command.rivers()));
+
+  app.get('/api/field-readings', (req, res) => {
+    const site = req.query.site ? String(req.query.site).toUpperCase() : null;
+    res.json(readings.list((r) => !site || r.site_id === site, 50));
+  });
+  app.post('/api/field-readings', limit, (req, res) => {
+    const v = validateReading(req.body);
+    if (!v.ok) return res.status(400).json({ error: v.error });
+    if (!pilot.has(v.value.site_id)) return res.status(400).json({ error: 'Unknown or missing site' });
+    const assessment = verdict(v.value.readings);
+    const row = readings.add({ ...v.value, assessment, source: 'field-kit' });
+    pilot.rescore(v.value.site_id);   // the live verdict picks up the new test straight away
+    res.status(201).json(row);
+  });
+
+  app.get('/api/community-reports', (req, res) => res.json(reports.list(() => true, 50)));
+  app.post('/api/community-reports', limit, (req, res) => {
+    const b = req.body || {};
+    const site = String(b.site_id || '').toUpperCase();
+    const kinds = ['smell', 'colour', 'illness', 'broken', 'dry', 'other'];
+    if (!pilot.has(site)) return res.status(400).json({ error: 'Unknown or missing site' });
+    if (!kinds.includes(b.kind)) return res.status(400).json({ error: 'Choose what you noticed' });
+    const note = String(b.note || '').slice(0, 500);
+    res.status(201).json(reports.add({ site_id: site, kind: b.kind, note }));
+  });
+
+  // Optional pass-through to the Python intelligence API (FastAPI) when it is running.
+  app.all('/api/ml/*', async (req, res) => {
+    if (!mlUrl) return res.status(503).json({ error: 'ML API not configured (set ML_API_URL)' });
+    const path = req.params[0];
+    if (!/^(v1\/[a-z/0-9-]+|health)$/i.test(path)) return res.status(400).json({ error: 'Bad path' });
+    try {
+      const r = await fetch(`${mlUrl}/${path}`, { method: req.method, headers: { 'content-type': 'application/json' },
+        body: req.method === 'GET' ? undefined : JSON.stringify(req.body), signal: AbortSignal.timeout(15000) });
+      res.status(r.status).type('application/json').send(await r.text());
+    } catch { res.status(502).json({ error: 'ML API unreachable' }); }
+  });
+
+  const pub = join(here, 'public');
+  // the same assessment rules run on the server and, offline, in the Field Kit
+  app.get('/lib/assess.js', (req, res) => res.type('text/javascript').sendFile(join(here, 'lib', 'assess.js')));
+  // front-end libraries and fonts, served from node_modules so the CSP can stay 'self'-only (no CDNs)
+  const nm = join(here, 'node_modules');
+  const vendor = { maxAge: '7d', fallthrough: false };
+  app.use('/vendor/three', express.static(join(nm, 'three', 'build'), vendor));
+  app.get('/vendor/anime.js', (req, res) => res.type('text/javascript').sendFile(join(nm, 'animejs', 'dist', 'bundles', 'anime.esm.min.js')));
+  app.use('/vendor/topojson', express.static(join(nm, 'topojson-client', 'src'), vendor));
+  for (const f of ['countries-110m.json', 'countries-50m.json']) app.get(`/vendor/world/${f}`, (req, res) => res.set('Cache-Control', 'public, max-age=604800').sendFile(join(nm, 'world-atlas', f)));
+  app.use('/vendor/fonts/fraunces', express.static(join(nm, '@fontsource-variable', 'fraunces'), vendor));
+  app.use('/vendor/fonts/dm-sans', express.static(join(nm, '@fontsource-variable', 'dm-sans'), vendor));
+  for (const [route, file] of [['/dashboard', 'dashboard.html'], ['/field', 'field.html'], ['/alerts', 'alerts.html'], ['/lab', 'lab.html'], ['/privacy', 'privacy.html'], ['/explore', 'explore.html'], ['/call', 'call.html'], ['/command', 'command.html']]) {
+    app.get(route, (req, res) => res.sendFile(join(pub, file)));
+  }
+  app.use(express.static(pub, { extensions: ['html'], maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+  app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+    if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') return res.status(400).json({ error: 'Invalid body' });
+    if (err.status === 404 || err.statusCode === 404) return res.status(404).type('text/plain').send('Not found');
+    console.error(err); res.status(500).json({ error: 'Server error' });
+  });
+  app.locals.flush = () => Promise.all([readings.flush(), reports.flush()]);
+  app.locals.pilot = pilot;
+  return app;
+}
