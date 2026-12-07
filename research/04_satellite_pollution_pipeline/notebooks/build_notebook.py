@@ -334,3 +334,81 @@ cells.append(new_markdown_cell(f"""\
 - The downward trend in late September/October may reflect cooler temperatures reducing biological activity.\
 """))
 
+# ── Plot 2: Water temp ────────────────────────────────────────────────────────
+cells.append(new_markdown_cell("### 5.2 Water Temperature"))
+
+cells.append(new_code_cell("""\
+fig, ax = plt.subplots(figsize=(14, 4))
+ax.plot(waterly["timestamp"], waterly["water_temp_c"], color=COLORS[2], linewidth=0.8, alpha=0.8)
+roll_t = waterly.set_index("timestamp")["water_temp_c"].rolling("24h").mean()
+ax.plot(roll_t.index, roll_t.values, color="darkblue", linewidth=2, label="24h mean")
+ax.set_title("Waterly — Water Temperature (Aug–Oct 2024)", fontsize=14, fontweight="bold")
+ax.set_xlabel("Date"); ax.set_ylabel("Temperature (°C)")
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+ax.xaxis.set_major_locator(mdates.WeekdayLocator(byweekday=0))
+plt.xticks(rotation=25); ax.legend(framealpha=0.9); fig.tight_layout()
+save_fig(fig, "02_waterly_water_temp.png")
+"""))
+
+cells.append(new_markdown_cell("""\
+**Temperature observations:**
+- Clear seasonal cooling: from ~25 °C in August to ~10 °C by mid-October — expected for the Oława River.
+- Diurnal oscillations (±1–2 °C) are visible in the raw signal, reflecting day/night cycles.
+- No abrupt thermal spikes that would suggest a hot industrial discharge.\
+"""))
+
+# ── Plot 3: pH ────────────────────────────────────────────────────────────────
+cells.append(new_markdown_cell("### 5.3 pH"))
+
+cells.append(new_code_cell("""\
+fig, ax = plt.subplots(figsize=(14, 4))
+ax.plot(waterly["timestamp"], waterly["ph"], color=COLORS[3], linewidth=0.8, alpha=0.85)
+roll_ph = waterly.set_index("timestamp")["ph"].rolling("24h").mean()
+ax.plot(roll_ph.index, roll_ph.values, color="darkgreen", linewidth=2, label="24h mean")
+ax.axhspan(6.5, 8.5, alpha=0.07, color="green", label="Healthy pH range (6.5–8.5)")
+ax.set_title("Waterly — pH (Aug–Oct 2024)", fontsize=14, fontweight="bold")
+ax.set_xlabel("Date"); ax.set_ylabel("pH")
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+ax.xaxis.set_major_locator(mdates.WeekdayLocator(byweekday=0))
+plt.xticks(rotation=25); ax.legend(framealpha=0.9); fig.tight_layout()
+save_fig(fig, "03_waterly_ph.png")
+"""))
+
+cells.append(new_markdown_cell("""\
+**pH observations:**
+- pH remains within the healthy 6.5–8.5 range for most of the period.
+- Slight elevation toward pH 9 in late August — possibly driven by algal photosynthesis (CO2 consumption raises pH during warm months).
+- No exceedances below 6.5 (acidification) observed.\
+"""))
+
+# ── Plot 4: Dissolved oxygen ──────────────────────────────────────────────────
+cells.append(new_markdown_cell("### 5.4 Dissolved Oxygen"))
+
+cells.append(new_code_cell("""\
+fig, ax = plt.subplots(figsize=(14, 4))
+ax.plot(waterly["timestamp"], waterly["oxygen_mg_l"], color=COLORS[4], linewidth=0.8, alpha=0.85)
+roll_o = waterly.set_index("timestamp")["oxygen_mg_l"].rolling("24h").mean()
+ax.plot(roll_o.index, roll_o.values, color="navy", linewidth=2, label="24h mean")
+ax.axhline(5.0, color="red", linestyle="--", linewidth=1.2, alpha=0.7, label="Critical threshold (5 mg/L)")
+ax.set_title("Waterly — Dissolved Oxygen (Aug–Oct 2024)", fontsize=14, fontweight="bold")
+ax.set_xlabel("Date"); ax.set_ylabel("O2 (mg/L)")
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+ax.xaxis.set_major_locator(mdates.WeekdayLocator(byweekday=0))
+plt.xticks(rotation=25); ax.legend(framealpha=0.9); fig.tight_layout()
+save_fig(fig, "04_waterly_oxygen.png")
+"""))
+
+cells.append(new_markdown_cell(f"""\
+**Dissolved oxygen observations:**
+- DO follows the expected inverse relationship with temperature: lowest in August (~3–5 mg/L), recovering to 8–10 mg/L by October as water cools.
+- **Critical drop to {stats['do_min']:.2f} mg/L** on `{stats['do_min_t'][:10]}` breaches the 5 mg/L threshold — aquatic stress risk at that point.
+- The pattern is consistent with thermal stratification and algal respiration during summer nights (oxygen sag).\
+"""))
+
+# ── Plot 5: Turbidity by station ──────────────────────────────────────────────
+cells.append(new_markdown_cell("### 5.5 MPWiK — Turbidity by Station"))
+
+cells.append(new_code_cell("""\
+turb = meas[meas["parameter"] == "turbidity"].copy()
+turb_2024 = turb[turb["timestamp"].dt.year == 2024]
+
