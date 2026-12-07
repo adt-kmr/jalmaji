@@ -404,3 +404,126 @@ def compare_models_per_station(
                       display)
 
 
+def load_models_auto(
+    mn: str,
+    dir: str = "../../models/"
+) -> List[any]:
+    """
+    Auto-load the latest models
+    for week0, week1, and week2 from the specified directory.
+
+    Parameters:
+        mn (str): The base model name to search for
+        (e.g., "mapie_quantile").
+        dir (str): Directory where models are stored.
+
+    Returns:
+    - List of loaded models in the order [week0, week1, week2].
+    """
+
+    p = rf"^{mn}_(\d{{4}}-\d{{2}}-\d{{2}}_\d{{2}}-\d{{2}}-\d{{2}})_week_([0-9]).pkl$"
+    pattern = re.compile(p)
+    latest_paths = {}
+
+    for fname in os.listdir(dir):
+        match = pattern.match(fname)
+        if match:
+            date_str, week_str = match.groups()
+            week_num = int(week_str)
+            date_obj = datetime.strptime(date_str, "%Y-%m-%d_%H-%M-%S")
+            if week_num not in latest_paths:
+                latest_paths[week_num] = (date_obj, fname)
+            else:
+                current_latest_date, _ = latest_paths[week_num]
+                if date_obj > current_latest_date:
+                    latest_paths[week_num] = (date_obj, fname)
+
+    loaded_mapie = []
+    for i in [0, 1, 2, 3]:
+        if i not in latest_paths:
+            raise ValueError(
+                f"No mapie_quantile model found for week{i} in {dir}.")
+        model_file = latest_paths[i][1]
+        full_path = os.path.join(dir, model_file)
+        loaded_mapie.append(joblib.load(full_path))
+
+    return loaded_mapie
+
+
+def custom_log_likelihood(estimator,
+                          X,
+                          y_true,
+                          cv_data,
+                          station_stats,
+                          alpha=.1):
+    """
+    Custom log-likelihood scoring function.
+
+    Parameters:
+        estimator : The fitted estimator with a .predict method.
+        X : DataFrame of predictor variables.
+        y_true : True target values.
+        cv_data : Full DataFrame that includes extra columns
+        (e.g., "station_code").
+        station_stats : Station-level statistics needed for standardization.
+        alpha : Significance level (default from ALPHA).
+
+    Returns:
+        nll_s : Computed log-likelihood score.
+    """
+    # Align y_true with X.
+    y_true = pd.Series(y_true.values, index=X.index)
+
+    # Get predictions.
+    y_pred = estimator.predict(X)
+
+    # Get quantile predictions.
+    y_quantiles = estimator.predict(X, quantiles=[alpha / 2, 1 - alpha / 2])
+
+    # Retrieve station codes from cv_data using X's indices.
+    current_stations = cv_data.loc[X.index, "station_code"].to_numpy()
+
+    # Standardize the values.
+    y_true_std = standardize_values(
+        y_true.to_numpy(),
+        current_stations,
+        station_stats)
+    y_pred_std = standardize_values(
+        y_pred,
+        current_stations,
+        station_stats)
+    y_lower_std, y_upper_std = standardize_prediction_intervals(
+        y_quantiles,
+        current_stations,
+        station_stats)
+
+    # Compute sigma from the prediction interval.
+    sigma_std = (y_upper_std - y_lower_std) / 3.29
+    sigma_std = np.maximum(sigma_std, 1e-6)
+
+    # Compute the negative log-likelihood.
+    nll_s = (1 / len(y_true_std)) * np.sum(
+        np.log(sigma_std) + np.abs(y_true_std - y_pred_std) / (2 * sigma_std)
+    )
+
+    # Optionally, print some diagnostics.
+    cov = np.mean(
+        (y_true_std >= y_lower_std) & (y_true_std <= y_upper_std))
+    i_size = np.mean(y_upper_std - y_lower_std)
+    print(
+        f"Fold: coverage = {cov:.3f}, interval size = {i_size:.3f}")
+
+    return nll_s
+
+
+def create_deep_model(input_shape: Tuple[int]):
+    """Define a simple deep learning model for regression."""
+    model = Sequential([
+        Input(shape=input_shape),
+        Dense(64, activation='relu'),
+        Dropout(0.2),
+        Dense(64, activation='relu'),
+        Dense(1, activation='linear')  # regression output
+    ])
+    model.compile(optimizer=Adam(learning_rate=0.001), loss='mse')
+    return model
