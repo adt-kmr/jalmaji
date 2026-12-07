@@ -133,3 +133,31 @@ export function createCommand({ pilot, getJSON, now = () => new Date() }) {
     return riversP;
   }
 
+  // ---------------------------------------------------------------- WATCH agent
+  function watch() {
+    const sites = pilot.sites;
+    const ranked = sites.map((s) => {
+      const live = s.live || {}, inp = live.inputs || {}, cred = live.chemistry?.credibility;
+      const risk = clip((100 - s.score.score) / 100 * 1.6);
+      const people = clip(Math.log10((s.population_served || 1000) + 10) / 6.5);
+      const uncertainty = clip(1 - (cred?.support ?? 0.5));
+      const ft = live.signals?.field_test;
+      const stale = ft ? clip(ft.days_ago / 30) : 1;
+      const rainRatio = inp.rain7d != null ? inp.rain7d / Math.max(inp.rainNorm7d || 20, 5) : null;
+      const worsening = (s.forecast || []).slice(0, 7).some((f) => f.p10 < s.score.score - 8);
+      const value = 0.4 * risk + 0.2 * uncertainty + 0.15 * people + 0.15 * stale + (inp.anomaly ? 0.08 : 0) + ((inp.outbreakSignal ?? 0) > 0.5 ? 0.08 : 0) + (worsening ? 0.05 : 0);
+      const why = [];
+      why.push(L(`Safety Score ${Math.round(s.score.score)} (${s.score.level})`, `Score de sécurité ${Math.round(s.score.score)} (${LVL_FR[s.score.level]})`));
+      if (!ft) why.push(L('never tested on the ground', 'jamais testé sur le terrain')); else if (ft.days_ago > 30) why.push(L(`last field test ${ft.days_ago} days ago`, `dernier test il y a ${ft.days_ago} jours`));
+      if (uncertainty > 0.35) why.push(L(`model support only ${Math.round((1 - uncertainty) * 100)}%: a drone dip is worth most here`, `fiabilité du modèle ${Math.round((1 - uncertainty) * 100)} % seulement : un prélèvement vaut le plus ici`));
+      if (inp.anomaly) why.push(L('river flow is unusual right now (GloFAS)', 'débit de rivière inhabituel en ce moment (GloFAS)'));
+      if ((inp.outbreakSignal ?? 0) > 0.5) why.push(L('WHO is reporting a water-borne outbreak in Cameroon', "l'OMS signale une épidémie d'origine hydrique au Cameroun"));
+      if (rainRatio != null && rainRatio > 1.5) why.push(L(`rain ${r1(rainRatio)}× the normal for this week`, `pluie ${r1(rainRatio)}× la normale de la semaine`));
+      if (worsening) why.push(L('the 16-day forecast gets worse', 'la prévision à 16 jours se dégrade'));
+      why.push(L(`${(s.population_served || 0).toLocaleString('en-GB')} people`, `${(s.population_served || 0).toLocaleString('fr-FR')} personnes`));
+      return { site: s, value: r1(value * 100), why, rainRatio, uncertainty, stale };
+    }).sort((a, b) => b.value - a.value);
+    return ranked;
+  }
+
+  // ---------------------------------------------------------------- PLANNER agent
