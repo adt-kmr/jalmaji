@@ -161,3 +161,81 @@ export function createCommand({ pilot, getJSON, now = () => new Date() }) {
   }
 
   // ---------------------------------------------------------------- PLANNER agent
+  async function plan({ pads = [], max = 9 } = {}) {
+    const hubs = allHubs(pads), fleet = fleetOf(hubs), ranked = watch();
+    const t = now();
+    const log = [];
+    const say = (agent, kind, msg) => log.push({ agent, kind, ...msg });
+    say('watch', 'info', L(`Reviewed ${ranked.length} water points from the live pilot data (updated ${pilot.summary().as_of?.slice(11, 16) || '–'} UTC).`,
+      `${ranked.length} points d'eau examinés à partir des données en direct (mises à jour à ${pilot.summary().as_of?.slice(11, 16) || '–'} UTC).`));
+    const picked = ranked.slice(0, max);
+    for (const r of picked.slice(0, 3)) say('watch', 'flag', L(`${r.site.name}: priority ${r.value}. ${r.why.slice(0, 3).map((w) => w.en).join('; ')}.`, `${r.site.name} : priorité ${r.value}. ${r.why.slice(0, 3).map((w) => w.fr).join(' ; ')}.`));
+    if (picked.length > 3) say('watch', 'info', L(`${picked.length - 3} more points added to the queue.`, `${picked.length - 3} autres points ajoutés à la file.`));
+
+    let wx = {}, wxOk = true;
+    try { wx = await weather([...hubs.map((h) => ({ key: `hub:${h.id}`, lat: h.lat, lon: h.lon })), ...picked.map((r) => ({ key: `site:${r.site.id}`, lat: r.site.lat, lon: r.site.lon }))]); }
+    catch { wxOk = false; say('planner', 'warn', L('Weather service did not answer: every flight is marked "caution".', 'Le service météo ne répond pas : chaque vol est marqué « prudence ».')); }
+    if (wxOk) {
+      const noGo = hubs.filter((h) => wx[`hub:${h.id}`] && !wx[`hub:${h.id}`].go);
+      say('planner', 'info', L(`Checked live flying weather at ${hubs.length} hubs and ${picked.length} sites (Open-Meteo). ${noGo.length ? `No-fly at ${noGo.map((h) => `${h.name} (${wx[`hub:${h.id}`].why.en})`).join(', ')}.` : 'All hubs can fly.'}`,
+        `Météo de vol vérifiée en direct sur ${hubs.length} bases et ${picked.length} sites (Open-Meteo). ${noGo.length ? `Interdiction de vol à ${noGo.map((h) => `${h.name} (${wx[`hub:${h.id}`].why.fr})`).join(', ')}.` : 'Toutes les bases peuvent voler.'}`));
+    }
+
+    const busy = new Set(), missions = [], proposals = [];
+    const free = (hub, type) => fleet.find((d) => d.hub === hub.id && d.type === type && !busy.has(d.id));
+    const nearestWith = (pt, type, maxKm) => hubs.map((h) => ({ h, d: km(h.lat, h.lon, pt.lat, pt.lon) })).filter((x) => x.d <= maxKm && free(x.h, type)).sort((a, b) => a.d - b.d)[0];
+    let n = 0;
+    for (const r of picked) {
+      const s = r.site, id = `M-${String(++n).padStart(2, '0')}`;
+      const base = { id, site_id: s.id, site: { id: s.id, name: s.name, city: s.city, lat: s.lat, lon: s.lon, source_type: s.source_type, population: s.population_served, score: s.score.score, level: s.score.level, satellite_wqi: s.live?.chemistry?.wqi?.score ?? null },
+        priority: r.value, reasons: r.why };
+      const any = hubs.map((h) => ({ h, d: km(h.lat, h.lon, s.lat, s.lon) })).sort((a, b) => a.d - b.d)[0];
+      const pick = nearestWith(s, 'sampler', TYPES.sampler.radius_km);
+      if (!pick) {
+        if (any.d > TYPES.sampler.radius_km) {
+          const pad = Object.values(PADS).find((p) => !pads.includes(p.id) && km(p.lat, p.lon, s.lat, s.lon) <= TYPES.sampler.radius_km);
+          missions.push({ ...base, status: 'out_of_range', hub: any.h.id, dist_km: r1(any.d), hold: L(`${Math.round(any.d)} km from ${any.h.name}: beyond the ${TYPES.sampler.radius_km} km safe radius of a sampler`, `à ${Math.round(any.d)} km de ${any.h.name} : au-delà du rayon sûr de ${TYPES.sampler.radius_km} km d'un préleveur`) });
+          if (pad && !proposals.some((p) => p.pad === pad.id)) proposals.push({ id: `P-${pad.id}`, kind: 'forward_pad', pad: pad.id, at: { lat: pad.lat, lon: pad.lon, name: pad.name }, fleet: pad.fleet,
+            covers: picked.filter((x) => km(pad.lat, pad.lon, x.site.lat, x.site.lon) <= TYPES.sampler.radius_km).map((x) => x.site.id) });
+          say('planner', 'warn', L(`${s.name} is ${Math.round(any.d)} km from the nearest hub (${any.h.name}). A sampler cannot get there and back safely.${pad ? ` Proposing a forward pad at ${pad.name}.` : ' A field team is needed.'}`,
+            `${s.name} est à ${Math.round(any.d)} km de la base la plus proche (${any.h.name}). Un préleveur ne peut pas faire l'aller-retour en sécurité.${pad ? ` Proposition : une base avancée à ${pad.name}.` : ' Une équipe de terrain est nécessaire.'}`));
+        } else {
+          missions.push({ ...base, status: 'queued', hub: any.h.id, dist_km: r1(any.d), hold: L('all samplers in range are busy: queued for the next sortie', 'tous les préleveurs à portée sont occupés : en attente de la prochaine sortie') });
+        }
+        continue;
+      }
+      const hub = pick.h, d = pick.d, sampler = free(hub, 'sampler');
+      const wHub = wx[`hub:${hub.id}`], wSite = wx[`site:${s.id}`];
+      if (wxOk && ((wHub && !wHub.go) || (wSite && !wSite.go))) {
+        const w = wHub && !wHub.go ? wHub : wSite;
+        missions.push({ ...base, status: 'hold', hub: hub.id, dist_km: r1(d), weather: { hub: wHub, site: wSite }, hold: L(`no-fly: ${w.why.en}`, `vol interdit : ${w.why.fr}`) });
+        say('planner', 'warn', L(`${s.name}: held on the ground, ${w.why.en}. Will retry when the weather clears.`, `${s.name} : maintenu au sol, ${w.why.fr}. Nouvel essai quand la météo s'améliore.`));
+        continue;
+      }
+      busy.add(sampler.id);
+      // a scout goes first when the picture is unclear: open water after rain, unusual flow, or a weak model
+      let scout = null;
+      const surface = ['river', 'lake', 'reservoir'].includes(s.source_type);
+      const needScout = surface && (r.uncertainty > 0.35 || s.live?.inputs?.anomaly || (r.rainRatio ?? 0) > 1.3);
+      if (needScout) { const sp = nearestWith(s, 'scout', TYPES.scout.radius_km); if (sp) { scout = free(sp.h, 'scout'); busy.add(scout.id); } }
+      // beyond radio range the flight needs a relay, or flies on its own and uploads on return
+      let relay = null, link = 'direct';
+      if (d > LIMITS.link_km) {
+        const rp = nearestWith({ lat: (hub.lat + s.lat) / 2, lon: (hub.lon + s.lon) / 2 }, 'relay', TYPES.relay.radius_km);
+        if (rp) { relay = free(rp.h, 'relay'); busy.add(relay.id); link = 'relay'; } else link = 'store_forward';
+      }
+      const energy = Math.round(2 * d * TYPES.sampler.wh_per_km + 180);   // there and back + 3 min hover with the winch
+      const eta = Math.round((d * 1000) / TYPES.sampler.cruise_ms / 60);
+      missions.push({ ...base, status: 'go', hub: hub.id, dist_km: r1(d), eta_min: eta, energy_wh: energy, battery_use: Math.round((energy / TYPES.sampler.battery_wh) * 100),
+        drones: { sampler: sampler.id, scout: scout?.id || null, relay: relay?.id || null }, link, weather: { hub: wHub || null, site: wSite || null }, caution: !!(wHub?.caution || wSite?.caution),
+        survey: needScout ? survey(s, r) : null });
+      say('planner', 'decision', L(`${id} ${s.name}: ${sampler.id} from ${hub.name}, ${Math.round(d)} km, about ${eta} min out, ${Math.round((energy / TYPES.sampler.battery_wh) * 100)}% battery.${scout ? ` ${scout.id} scouts first.` : ''}${relay ? ` ${relay.id} holds the radio link.` : link === 'store_forward' ? ' Out of radio range: the drone flies on its own and uploads on return.' : ''}${wHub?.caution || wSite?.caution ? ` Caution: ${(wHub?.caution ? wHub : wSite).why.en}.` : ''}`,
+        `${id} ${s.name} : ${sampler.id} depuis ${hub.name}, ${Math.round(d)} km, environ ${eta} min, ${Math.round((energy / TYPES.sampler.battery_wh) * 100)} % de batterie.${scout ? ` ${scout.id} part en éclaireur.` : ''}${relay ? ` ${relay.id} assure la liaison radio.` : link === 'store_forward' ? ' Hors de portée radio : le drone vole seul et transmet au retour.' : ''}${wHub?.caution || wSite?.caution ? ` Prudence : ${(wHub?.caution ? wHub : wSite).why.fr}.` : ''}`));
+    }
+    const go = missions.filter((m) => m.status === 'go');
+    say('planner', 'info', L(`Plan ready: ${go.length} flights, ${go.reduce((s, m) => s + (m.drones.scout ? 1 : 0), 0)} scouts, ${go.reduce((s, m) => s + (m.drones.relay ? 1 : 0), 0)} relays; ${missions.length - go.length} points waiting.`,
+      `Plan prêt : ${go.length} vols, ${go.reduce((s, m) => s + (m.drones.scout ? 1 : 0), 0)} éclaireurs, ${go.reduce((s, m) => s + (m.drones.relay ? 1 : 0), 0)} relais ; ${missions.length - go.length} points en attente.`));
+    return { as_of: t.toISOString(), data_as_of: pilot.summary().as_of, simulated: true, hubs, fleet, types: TYPES, limits: LIMITS, missions, proposals, log,
+      weather: wxOk ? Object.fromEntries(Object.entries(wx).filter(([k]) => k.startsWith('hub:')).map(([k, v]) => [k.slice(4), v])) : null };
+  }
+
