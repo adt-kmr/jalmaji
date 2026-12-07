@@ -256,3 +256,75 @@ export async function mountTheatre(canvas, labelsEl, { terrain, rivers, onPick, 
   const cam = { target: new THREE.Vector3(0, 0, 8), r: 175, theta: -0.35, phi: 0.95 };
   const goal = { target: cam.target.clone(), r: cam.r, theta: cam.theta, phi: cam.phi };
   let selected = null, follow = null;
+  function applyCam() {
+    camera.position.set(cam.target.x + cam.r * Math.sin(cam.phi) * Math.sin(cam.theta), cam.target.y + cam.r * Math.cos(cam.phi), cam.target.z + cam.r * Math.sin(cam.phi) * Math.cos(cam.theta));
+    camera.lookAt(cam.target);
+  }
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, b: e.button === 2 || e.shiftKey ? 'pan' : 'rot', moved: 0 }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.b === 'rot') { goal.theta -= dx * 0.005; goal.phi = Math.max(0.18, Math.min(1.42, goal.phi - dy * 0.004)); }
+    else { follow = null; const s = goal.r / 600, c = Math.cos(goal.theta), sn = Math.sin(goal.theta);
+      goal.target.x -= (dx * c + dy * sn) * s * 1.6; goal.target.z -= (-dx * sn + dy * c) * s * 1.6; }
+  });
+  canvas.addEventListener('pointerup', (e) => { const d0 = drag; drag = null; if (d0 && d0.moved < 5) pick(e); });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); goal.r = Math.max(6, Math.min(320, goal.r * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
+  const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+  function pick(e) {
+    const r = canvas.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(mouse, camera);
+    const hit = ray.intersectObjects(pickables, false)[0];
+    onPick?.(hit ? hit.object.userData.pick : null);
+  }
+  function focus(lat, lon, r = 40, phi = 0.9) { follow = null; goal.target.copy(at(lat, lon, 0)); goal.r = r; goal.phi = phi; }
+  function intro() { cam.r = 330; cam.phi = 0.32; cam.theta = -1.3; applyCam(); }
+  function overview() { follow = null; goal.target.set(0, 0, 8); goal.r = 175; goal.phi = 0.95; goal.theta = -0.35; }
+  function select(id, chase = true) {
+    if (selected && drones.get(selected)) drones.get(selected).lb.el.classList.remove('sel');
+    selected = id; follow = id && chase ? id : null;
+    if (id && drones.get(id)) { drones.get(id).lb.el.classList.add('sel'); drones.get(id).lb.show = true; if (chase) { goal.r = Math.min(goal.r, 22); goal.phi = Math.min(goal.phi, 1.05); } }
+  }
+
+  // ---------------------------------------------------------------- loop
+  let frameCb = null, last = performance.now(), t = 0;
+  function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); } }
+  function loop(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
+    frameCb?.(dt);
+    if (follow && drones.get(follow)) goal.target.lerp(drones.get(follow).grp.position, 0.12);
+    const k = calm ? 1 : 1 - Math.pow(0.0015, dt);
+    cam.target.lerp(goal.target, k); cam.r += (goal.r - cam.r) * k; cam.theta += (goal.theta - cam.theta) * k; cam.phi += (goal.phi - cam.phi) * k;
+    applyCam();
+    for (const r of drones.values()) {
+      const spin = r.state.flying || r.state.alt > 0 ? 0.9 : 0;
+      for (const b of r.blades) b.rotation.y += spin;
+      const blink = Math.sin(t * 6 + r.d.id.length) > 0.6; r.navL.visible = r.navR.visible = r.state.flying ? blink : false;
+      if (r.halo) { r.halo.scale.setScalar(1 + 0.25 * Math.sin(t * 3)); r.halo.material.opacity = r.state.flying ? 0.5 + 0.3 * Math.sin(t * 3) : 0.15; }
+      if (r.cone && r.state.scanning) r.cone.rotation.y += dt * 2;
+      const s = Math.max(0.45, Math.min(1.9, camera.position.distanceTo(r.grp.position) / 55)); r.grp.scale.setScalar(s);
+    }
+    for (const s of sites.values()) {
+      for (const m of s.ripples) { m.userData.phase = (m.userData.phase + dt * 0.6) % 1; const p = m.userData.phase; m.scale.setScalar(0.6 + p * 3.4); m.material.opacity = s.rippling ? (1 - p) * 0.8 : 0; }
+      s.scan.material.opacity = s.scanning ? 0.22 : 0; s.scan.rotation.z += dt * 1.6;
+      if (s.pulse > 0) { s.pulse = Math.max(0, s.pulse - dt * 0.5); s.beamMat.opacity = 0.45 + s.pulse * 0.5; }
+    }
+    for (const h of hubs.values()) {
+      if (h.grow != null && h.grow < 1) { h.grow = Math.min(1, h.grow + dt * 0.8); h.grp.scale.setScalar(Math.max(0.01, 1 - Math.pow(1 - h.grow, 3))); }
+      if (h.flash > 0) { h.flash = Math.max(0, h.flash - dt * 1.2); h.ring.scale.setScalar(1 + h.flash * 0.6); }
+    }
+    for (const m of drops) { const f = m.userData.fall; if (f.t < 1) { f.t = Math.min(1, f.t + dt * 0.5); m.position.y = f.y0 + (f.y1 - f.y0) * (1 - Math.pow(1 - f.t, 2)); } }
+    for (const l of links.values()) { const a = l.a(), b = l.b(); const p = l.line.geometry.attributes.position; p.setXYZ(0, a.x, a.y, a.z); p.setXYZ(1, b.x, b.y, b.z); p.needsUpdate = true; l.line.computeLineDistances(); l.line.material.dashOffset = -t * 2; }
+    resize(); renderer.render(scene, camera); placeLabels();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  return {
+    addHub, addSite, setLevel, addDrone, setDrone, clearTrail, setLink, dronePos, hubPos, drop, ripple, scanSite, flashHub,
+    focus, overview, intro, select, onFrame: (f) => { frameCb = f; }, ground, elev,
+    get selected() { return selected; },
+  };
+}
