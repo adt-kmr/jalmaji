@@ -139,3 +139,62 @@ export async function mountTheatre(canvas, labelsEl, { terrain, rivers, onPick, 
     if (forward && !calm) { grp.scale.setScalar(0.01); rec.grow = 0; }
     return rec;
   }
+  function addSite(s) {
+    const grp = new THREE.Group(); grp.position.copy(at(s.lat, s.lon, 0.02));
+    const col = LEVEL[s.level] || LEVEL.unknown;
+    const beamMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.22, 7, 12, 1, true), beamMat); beam.position.y = 3.5;
+    const discMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
+    const disc = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.55, 32), discMat); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.06;
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.04, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffffff })); crown.rotation.x = Math.PI / 2; crown.position.y = 0.1; crown.visible = false;
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 7, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 3.5; hit.userData.pick = { kind: 'site', id: s.id };
+    grp.add(beam, disc, crown, hit); scene.add(grp); pickables.push(hit);
+    const lb = label(`<b>${s.short}</b><small>${s.city}</small>`, 'lb-site', (v) => v.copy(grp.position).setY(grp.position.y + 7.4));
+    const ripples = [0, 1, 2].map((k) => { const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 40), new THREE.MeshBasicMaterial({ color: 0x7fe3ef, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.position.y = 0.08; m.userData.phase = k / 3; grp.add(m); return m; });
+    const scan = new THREE.Mesh(new THREE.RingGeometry(0.2, 3.2, 48, 1, 0, Math.PI / 3), new THREE.MeshBasicMaterial({ color: 0x7fe3ef, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    scan.rotation.x = -Math.PI / 2; scan.position.y = 0.1; grp.add(scan);
+    const rec = { grp, beamMat, discMat, crown, lb, ripples, scan, rippling: 0, scanning: 0, pulse: 0 }; sites.set(s.id, rec);
+    return rec;
+  }
+  function setLevel(id, level, verified = false) {
+    const s = sites.get(id); if (!s) return;
+    const col = new THREE.Color(LEVEL[level] || LEVEL.unknown);
+    s.beamMat.color.copy(col); s.discMat.color.copy(col); s.crown.visible = verified; s.pulse = 1;
+  }
+
+  // ---------------------------------------------------------------- drones
+  const drones = new Map();
+  const metal = new THREE.MeshStandardMaterial({ color: 0x24363b, roughness: 0.35, metalness: 0.7 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xdfe9ea, roughness: 0.4, metalness: 0.2 });
+  function makeDrone(type) {
+    const grp = new THREE.Group(), col = COLORS[type];
+    const accent = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.55, roughness: 0.4 });
+    grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, 0.2), white));
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), accent); nose.position.set(0.32, 0, 0); grp.add(nose);
+    const rotors = [];
+    if (type !== 'courier') {   // hybrid VTOL: a wing, two booms and four lift rotors
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 1.5), white); wing.position.set(0.02, 0.02, 0); grp.add(wing);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.04), accent); tail.position.set(-0.32, 0.1, 0); grp.add(tail);
+      for (const zz of [-0.42, 0.42]) { const boom = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.04, 0.04), metal); boom.position.set(0, 0, zz); grp.add(boom);
+        for (const xx of [-0.38, 0.38]) rotors.push([xx, 0.07, zz]); }
+    } else {
+      for (const a of [Math.PI / 4, -Math.PI / 4]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.04, 0.05), metal); arm.rotation.y = a; grp.add(arm); }
+      for (const [xx, zz] of [[0.34, 0.34], [0.34, -0.34], [-0.34, 0.34], [-0.34, -0.34]]) rotors.push([xx, 0.07, zz]);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.2), accent); box.position.y = -0.14; box.name = 'parcel'; grp.add(box);
+    }
+    const blades = rotors.map(([x, y, z]) => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.17, 16), new THREE.MeshBasicMaterial({ color: 0xcfeff3, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); grp.add(m); const bar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.01, 0.03), metal); bar.position.set(x, y + 0.01, z); grp.add(bar); return bar; });
+    const navL = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff3b3b })), navR = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), new THREE.MeshBasicMaterial({ color: 0x3bff7a }));
+    navL.position.set(0, 0.03, type === 'courier' ? -0.4 : -0.76); navR.position.set(0, 0.03, type === 'courier' ? 0.4 : 0.76); grp.add(navL, navR);
+    // extras: scout camera cone, sampler winch + canister, relay halo
+    let cone = null, winch = null, can = null, halo = null;
+    if (type === 'scout') { cone = new THREE.Mesh(new THREE.ConeGeometry(1.4, 2, 24, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); cone.position.y = -1; grp.add(cone); }
+    if (type === 'sampler') {
+      winch = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -1, 0)]), new THREE.LineBasicMaterial({ color: 0xffe9b0 }));
+      can = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 10), accent); winch.visible = can.visible = false; grp.add(winch, can);
+    }
+    if (type === 'relay') { halo = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.025, 6, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6 })); halo.rotation.x = Math.PI / 2; grp.add(halo); }
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshBasicMaterial({ visible: false })); grp.add(hit);
+    return { grp, blades, navL, navR, cone, winch, can, halo, hit, accent };
+  }
