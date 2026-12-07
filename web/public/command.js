@@ -336,3 +336,91 @@ function liveReading(m) {
   const j = (v, amp) => +(v + (1 - settle) * amp * Math.sin(simMs / 3000 + v)).toFixed(1);
   return { ph: j(r.ph, 0.4), turbidity_ntu: j(r.turbidity_ntu, r.turbidity_ntu * 0.4), conductivity_us_cm: Math.round(j(r.conductivity_us_cm, r.conductivity_us_cm * 0.15)), water_temp_c: j(r.water_temp_c, 0.8), dissolved_oxygen_mg_l: j(r.dissolved_oxygen_mg_l, 0.8), settle };
 }
+function renderDetail() {
+  const el = $('#detail');
+  if (!sel) {
+    const ms = [...missions.values()], n = (s) => ms.filter((m) => m.state === s).length;
+    el.innerHTML = `<h3>${LANG === 'fr' ? 'Sortie' : 'Sortie'}</h3><p class="sub">${launched ? (LANG === 'fr' ? 'En cours' : 'In progress') : (LANG === 'fr' ? 'Prête à lancer' : 'Ready to launch')}</p>
+      <dl class="kv"><dt>${LANG === 'fr' ? 'Missions prêtes' : 'Missions ready'}</dt><dd>${ms.filter((m) => m.status === 'go').length}</dd><dt>${LANG === 'fr' ? 'En vol' : 'In flight'}</dt><dd>${n('launched')}</dd><dt>${LANG === 'fr' ? 'Terminées' : 'Done'}</dt><dd>${n('done')}</dd>
+      <dt>${LANG === 'fr' ? 'Au sol (météo / portée)' : 'Grounded (weather / range)'}</dt><dd>${ms.filter((m) => ['hold', 'out_of_range'].includes(m.state)).length}</dd></dl>
+      <p class="empty">${LANG === 'fr' ? 'Cliquez sur un drone pour le suivre, ou sur un point d’eau.' : 'Click a drone to follow it, or a water point.'}</p>`;
+    return;
+  }
+  if (sel.kind === 'drone') {
+    const d = drones.get(sel.id); if (!d) return;
+    const m = [...missions.values()].find((x) => x.state === 'launched' && (x.drones?.sampler === d.id || x.useScout?.id === d.id || x.useRelay?.id === d.id)) || [...missions.values()].find((x) => x.courier === d.id && x.courierActive);
+    const hub = hubs.get(d.hub), dist = kmBetween(d, d.home);
+    const relayed = m?.useRelay && d.type === 'sampler', link = dist < 2 ? (LANG === 'fr' ? 'base' : 'at base') : dist <= 40 ? (LANG === 'fr' ? 'directe' : 'direct') : relayed ? (LANG === 'fr' ? `via ${m.useRelay.id}` : `via ${m.useRelay.id}`) : d.type === 'relay' ? (LANG === 'fr' ? 'relais' : 'relay') : (LANG === 'fr' ? 'autonome (hors portée)' : 'autonomous (out of range)');
+    const bc = d.battery < 25 ? 'crit' : d.battery < 50 ? 'low' : '';
+    let sens = '';
+    if (d.type === 'sampler' && m) {
+      const lr = liveReading(m), r = m.result;
+      if (lr) sens = `<div class="sens">${sensor('pH', lr.ph)}${sensor(LANG === 'fr' ? 'Turbidité' : 'Turbidity', lr.turbidity_ntu, 'NTU', lr.turbidity_ntu > 25 ? 'bad' : '')}${sensor(LANG === 'fr' ? 'Conductivité' : 'Conductivity', lr.conductivity_us_cm, 'µS/cm')}${sensor(LANG === 'fr' ? 'Température' : 'Temperature', lr.water_temp_c, '°C')}${sensor(LANG === 'fr' ? 'Oxygène' : 'Oxygen', lr.dissolved_oxygen_mg_l, 'mg/L', lr.dissolved_oxygen_mg_l < 5 ? 'bad' : '')}
+        ${m.analysed ? sensor('E. coli', r.readings.ecoli_cfu_100ml, 'CFU/100 mL', r.readings.ecoli_cfu_100ml > 0 ? 'bad' : 'ok') : sensor('E. coli', m.t_dip ? `${Math.max(0, Math.ceil(ASSAY_MIN - (simMs - m.t_dip) / 60e3))} min` : '…', LANG === 'fr' ? 'incubation' : 'incubating', 'pending')}</div>`;
+      else if (m.t_dip) sens = `<p class="empty">${LANG === 'fr' ? 'Sonde en cours…' : 'Probe settling…'}</p>`;
+    }
+    el.innerHTML = `<h3><i class="dot t-${d.type}"></i>${d.id} <span class="chip">${esc(tx(TYPE[d.type]))}</span></h3>
+      <p class="sub">${esc(hub?.name || d.hub)} · ${esc(tx(PH[d.phase] || d.phase))}${m ? ` · ${m.id} ${esc(shortName(m.site.name))}` : ''}</p>
+      <dl class="kv"><dt>${LANG === 'fr' ? 'Altitude' : 'Altitude'}</dt><dd>${Math.round(d.alt)} m</dd><dt>${LANG === 'fr' ? 'Vitesse' : 'Speed'}</dt><dd>${['outbound', 'return', 'survey'].includes(d.phase) ? d.cruise_ms : 0} m/s</dd>
+      <dt>${LANG === 'fr' ? 'Distance de la base' : 'From base'}</dt><dd>${dist.toFixed(1)} km</dd><dt>${LANG === 'fr' ? 'Liaison' : 'Link'}</dt><dd>${esc(link)}</dd>
+      <dt>${LANG === 'fr' ? 'Vol total' : 'Flown'}</dt><dd>${d.km.toFixed(1)} km</dd><dt>${LANG === 'fr' ? 'Batterie' : 'Battery'}</dt><dd>${d.battery.toFixed(0)}%</dd></dl>
+      <div class="batt ${bc}"><i style="width:${d.battery.toFixed(0)}%"></i></div>
+      <p class="sub" style="margin-top:.45rem">${esc(tx(d.payload))}</p>${sens}`;
+    return;
+  }
+  if (sel.kind === 'site') {
+    const s = sites.find((x) => x.id === sel.id); if (!s) return;
+    const m = [...missions.values()].find((x) => x.site_id === s.id);
+    const v = s.verified;
+    el.innerHTML = `<h3><i class="bar l-${v ? v.level : s.level}"></i>${esc(shortName(s.name))}</h3><p class="sub">${esc(s.city)} · ${esc(s.source_type)} · ${(s.population_served || 0).toLocaleString(LANG === 'fr' ? 'fr-FR' : 'en-GB')} ${LANG === 'fr' ? 'personnes' : 'people'}</p>
+      <dl class="kv"><dt>${LANG === 'fr' ? 'Score (données en direct)' : 'Score (live data)'}</dt><dd>${Math.round(s.score)} · ${esc(levelName(s.level))}</dd>
+      ${v ? `<dt>${LANG === 'fr' ? 'Après le drone' : 'After the drone'}</dt><dd>${Math.round(v.score)} · ${esc(levelName(v.level))}</dd>` : ''}
+      ${m ? `<dt>Mission</dt><dd>${m.id} · ${esc(stateWord(m))}</dd><dt>${LANG === 'fr' ? 'Priorité' : 'Priority'}</dt><dd>${m.priority}</dd>` : `<dt>Mission</dt><dd>${LANG === 'fr' ? 'pas cette sortie' : 'not this sortie'}</dd>`}</dl>
+      ${m ? `<ul class="why">${m.reasons.map((r) => `<li>${esc(tx(r))}</li>`).join('')}</ul>` : ''}${m?.hold && ['hold', 'out_of_range', 'queued'].includes(m.state) ? `<p class="sub" style="color:#ffb4b4">${esc(tx(m.hold))}</p>` : ''}`;
+    return;
+  }
+  if (sel.kind === 'hub') {
+    const h = hubs.get(sel.id), w = plan.weather?.[sel.id]; if (!h) return;
+    const ds = [...drones.values()].filter((d) => d.hub === h.id);
+    el.innerHTML = `<h3>${esc(h.name)} <span class="chip">${h.id}</span></h3><p class="sub">${h.forward ? (LANG === 'fr' ? 'Base avancée' : 'Forward pad') : (LANG === 'fr' ? 'Base de drones (aérodrome)' : 'Drone hub (airfield)')} · ${ds.length} drones</p>
+      ${w ? `<dl class="kv"><dt>${LANG === 'fr' ? 'Vent / rafales' : 'Wind / gusts'}</dt><dd>${w.wind_ms ?? '–'} / ${w.gust_ms ?? '–'} m/s</dd><dt>${LANG === 'fr' ? 'Rafales 6 h' : 'Gusts next 6 h'}</dt><dd>${w.gust_6h_ms ?? '–'} m/s</dd><dt>${LANG === 'fr' ? 'Visibilité' : 'Visibility'}</dt><dd>${w.visibility_m != null ? (w.visibility_m / 1000).toFixed(1) + ' km' : '–'}</dd><dt>${LANG === 'fr' ? 'Air' : 'Air'}</dt><dd>${w.temp_c ?? '–'} °C</dd><dt>${LANG === 'fr' ? 'Pluie' : 'Rain'}</dt><dd>${w.rain_mm ?? 0} mm · ${w.rain_prob_6h ?? '–'}%</dd></dl>
+      <p class="sub" style="margin-top:.45rem;color:${w.go ? (w.caution ? '#ffd27a' : '#6ee7a0') : '#ff6b6b'}">${w.go ? (LANG === 'fr' ? 'Vol autorisé' : 'Go') : (LANG === 'fr' ? 'Vol interdit' : 'No-fly')}: ${esc(tx(w.why))} · Open-Meteo ${esc((w.time || '').slice(11, 16))} UTC</p>` : `<p class="empty">${LANG === 'fr' ? 'Pas de météo.' : 'No weather data.'}</p>`}`;
+  }
+}
+const stateWord = (m) => {
+  const W = { planned: B('planned', 'planifiée'), launched: B('in flight', 'en vol'), done: B('done', 'terminée'), hold: B('grounded: weather', 'au sol : météo'), out_of_range: B('out of range', 'hors de portée'), queued: B('queued', 'en file') };
+  return tx(W[m.state] || m.state);
+};
+let missionsKey = '';
+function renderMissions(force = false) {
+  const ms = [...missions.values()];
+  const key = ms.map((m) => `${m.id}:${m.state}:${m.result?.after.level || ''}`).join() + LANG;
+  if (key !== missionsKey || force) {
+    missionsKey = key;
+    $('#missions').innerHTML = ms.map((m) => `<button type="button" class="ms ${m.state}" data-ms="${m.id}"><div class="top1"><span>${m.id}</span><span class="chip ${m.state === 'launched' ? 'go' : m.state}">${esc(stateWord(m))}</span></div>
+      <h4><span class="lv l-${m.result?.after.level || m.site.level}"></span>${esc(shortName(m.site.name))}</h4><div class="st"></div><div class="pg"><i></i></div></button>`).join('');
+  }
+  for (const m of ms) {
+    const el = $(`#missions [data-ms="${m.id}"]`); if (!el) continue;
+    const w = drones.get(m.drones?.sampler), v = m.result?.after;
+    const line = m.state === 'launched' ? (m.analysed && !m.done && m.result?.response.needs_approval ? (LANG === 'fr' ? 'attend votre décision' : 'waiting for your decision') : tx(PH[w?.phase] || ''))
+      : m.state === 'done' ? `${levelName(v?.level || m.site.level)} · ${Math.round(m.site.score)}→${Math.round(v?.score ?? m.site.score)}`
+        : m.hold ? tx(m.hold) : m.status === 'go' ? `${Math.round(m.dist_km)} km · ${m.eta_min} min · ${m.drones.sampler}` : '';
+    const st = el.children[2]; if (st.textContent !== line) st.textContent = line;
+    el.children[3].firstChild.style.width = `${m.state === 'hold' || m.state === 'out_of_range' ? 100 : (m.pct || 0).toFixed(0)}%`;
+  }
+}
+
+function pick(p) {
+  sel = p;
+  if (!p) { scene.select(null); renderDetail(); return; }
+  if (p.kind === 'drone') { scene.select(p.id, true); }
+  else { scene.select(null); const s = p.kind === 'site' ? sites.find((x) => x.id === p.id) : hubs.get(p.id); if (s) scene.focus(s.lat, s.lon, 34, 0.85); }
+  renderDetail(); renderFleet();
+}
+
+// ---------------------------------------------------------------- report
+function showReport() {
+  const ms = [...missions.values()], done = ms.filter((m) => m.analysed), ds = [...drones.values()];
+  const kmT = ds.reduce((s, d) => s + d.km, 0), hrs = ds.reduce((s, d) => s + d.air, 0) / 3600, kwh = ds.reduce((s, d) => s + d.wh, 0) / 1000;
+  const cost = kwh * 0.2 + hrs * 9 + done.length * 6;
