@@ -75,3 +75,68 @@ const details = new Map();
 const ph = { stage: $('.phone-stage'), home: $('.ph-home'), app: $('.ph-app'), input: $('.ph-input'), typed: $('.ph-typed'), btn: $('.ph-btn'),
   scan: $$('.ph-scan li'), result: $('.ph-result'), finger: $('.ph-finger'), steps: $$('#taps-steps li'), cap: $('#taps-cap') };
 let demoOn = false, demoRun = 0;
+const setStep = (n) => ph.steps.forEach((li) => { const k = +li.dataset.step; li.classList.toggle('on', k === n); li.classList.toggle('done', k < n); });
+function fingerTo(el, dur = 700) {
+  const sr = ph.finger.parentElement.getBoundingClientRect(), r = el.getBoundingClientRect();
+  return animate(ph.finger, { left: `${r.left - sr.left + r.width / 2 - 21}px`, top: `${r.top - sr.top + r.height / 2 - 21}px`, opacity: 1, duration: dur, ease: 'inOutQuad' });
+}
+const tap = async () => { ph.finger.classList.remove('tap'); void ph.finger.offsetWidth; ph.finger.classList.add('tap'); await wait(260); };
+function resultCard(d) {
+  const sc = d.score, drivers = (sc.drivers || []).slice(0, 2).map((x) => x[LANG] || x.en);
+  return `<div class="big"><b>${esc(levelName(sc.level))}</b><span class="sc">${Math.round(sc.score)}</span></div>
+    <p class="why">${esc(d.city)} · ${drivers.length ? esc(t('Why')) + ': ' + esc(drivers.join(', ')) : esc(t('No major risk factors.'))}</p>
+    <p class="do">${esc(sc.advice?.[LANG] || sc.advice?.en || '')}</p>`;
+}
+async function playOnce(run) {
+  const id = DEMO[demoRun % DEMO.length], d = details.get(id);
+  const alive = () => demoOn && run === demoRunToken;
+  // reset
+  ph.home.style.opacity = 1; ph.home.style.transform = ''; ph.app.style.opacity = 0; ph.app.style.transform = 'scale(.6)';
+  ph.typed.textContent = ''; ph.input.classList.remove('focus'); ph.scan.forEach((li) => { li.classList.remove('ok'); li.style.opacity = 0; });
+  ph.result.style.opacity = 0; ph.result.style.transform = 'translateY(40px) scale(.9)'; ph.finger.style.opacity = 0; setStep(0);
+  ph.cap.textContent = d ? t('Live demo with today’s pilot data for {s}', { s: `${d.city} (${id})` }) : '';
+  await wait(700); if (!alive()) return;
+  // 1 — open
+  setStep(1); fingerTo($('.ph-jm')); await wait(720); await tap(); if (!alive()) return;
+  animate(ph.home, { opacity: 0, scale: 1.4, duration: 450, ease: 'inQuad' });
+  animate(ph.app, { opacity: [0, 1], scale: [0.6, 1], duration: 600, ease: 'outBack(1.4)' });
+  await wait(900); if (!alive()) return;
+  // 2 — type the code
+  setStep(2); fingerTo(ph.input); await wait(720); await tap(); ph.input.classList.add('focus');
+  for (const c of id) { if (!alive()) return; ph.typed.textContent += c; await wait(c === '-' ? 200 : 140); }
+  await wait(350); if (!alive()) return;
+  // 3 — check, and watch everything JalMaji reads in a second
+  setStep(3); fingerTo(ph.btn); await wait(720); ph.btn.classList.add('press'); await tap(); ph.btn.classList.remove('press'); ph.input.classList.remove('focus');
+  animate(ph.finger, { opacity: 0, duration: 300 });
+  for (const li of ph.scan) {
+    if (!alive()) return;
+    animate(li, { opacity: [0, 1], translateX: [-8, 0], duration: 250, ease: 'outQuad' });
+    await wait(240); li.classList.add('ok');
+  }
+  if (!d || !alive()) return;
+  ph.result.className = `ph-result l-${d.score.level}`; ph.result.innerHTML = resultCard(d);
+  animate(ph.result, { opacity: [0, 1], translateY: [40, 0], scale: [0.9, 1], duration: 700, ease: 'outBack(1.6)' });
+  await wait(4200);
+}
+let demoRunToken = 0;
+async function demoLoop() {
+  const run = ++demoRunToken;
+  while (demoOn && run === demoRunToken) { await playOnce(run); demoRun++; }
+}
+async function loadDemo() {
+  await Promise.all(DEMO.map(async (id) => { try { details.set(id, await api(`/api/sites/${id}`)); } catch { /* offline: demo shows the flow without data */ } }));
+  if (calm) {   // a still frame: the answer, no motion
+    const d = details.get(DEMO[0]); ph.home.style.opacity = 0; ph.app.style.opacity = 1; ph.app.style.transform = 'none';
+    ph.typed.textContent = DEMO[0]; ph.scan.forEach((li) => { li.style.opacity = 1; li.classList.add('ok'); });
+    if (d) { ph.result.className = `ph-result l-${d.score.level}`; ph.result.innerHTML = resultCard(d); ph.result.style.opacity = 1; ph.result.style.transform = 'none'; }
+    return;
+  }
+  new IntersectionObserver(([e]) => { const was = demoOn; demoOn = e.isIntersecting; if (demoOn && !was) demoLoop(); }, { threshold: 0.35 }).observe(ph.stage);
+}
+
+// ---------- counters ----------
+function countUp(el, instant = false) {
+  if (el.dataset.done && !instant) return; el.dataset.done = '1';
+  const end = +el.dataset.count, pre = el.dataset.prefix || '', suf = el.dataset.suffix || '';
+  const show = (v) => { el.textContent = el.dataset.text && v >= end ? t(el.dataset.text) : pre + num(v) + suf; };
+  if (calm || instant || !end) { show(end); return; }
