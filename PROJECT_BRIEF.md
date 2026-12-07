@@ -271,3 +271,72 @@ Grants and challenge prizes (water, climate and health innovation funds) for the
 
 ---
 
+## 8. X-factor: why JalMaji is different
+
+1. **Space, people and clinics in one score.** Most tools do only one of these: remote sensing, sensor networks or disease surveillance. JalMaji fuses all three into one explainable number with a clear action.
+2. **Safety rules no model can override.** Bacteria always win. A model can never call water safe when E. coli is present. That makes the system trustworthy for public health, not just accurate on average.
+3. **Honest AI.** Validated on rivers it has never seen, metrics published as they are, uncertainty bands on every forecast, confidence on every score. Many demos inflate accuracy with leaky random splits; JalMaji does not.
+4. **Built for the last mile.** Works offline, bilingual EN/FR, alerts that fit in 160 characters, no app-store install, no heavy framework. It runs on a district laptop and a basic phone.
+5. **From alert to fair decision.** Beyond "is it safe?", JalMaji also answers "who gets water in a drought?" with a transparent game-theory model that protects drinking water and clinics first. This matters in the Lake Chad basin, where water scarcity drives conflict.
+6. **Community ownership.** Local testers are the ground truth, and their readings override the AI. The *Safe Water Lab* game teaches treatment at home, so the system builds capacity instead of dependency.
+7. **India–Africa DNA.** The name and the approach bring South–South lessons, such as India's Jal Jeevan Mission field-test-kit model and its community water committees, to African water challenges.
+
+---
+
+## 9. Impact and metrics
+
+| Metric | How it is measured |
+|---|---|
+| Lead time of warnings | Days between a JalMaji alert and the rise in district cases or a lab-confirmed contamination |
+| Coverage | Water points with a fresh score (≤ 30 days) / total water points |
+| Tests logged | Field Kit submissions per tester per month |
+| Action rate | Alerts followed by an action (chlorination, notice, repair) within 48 h |
+| Household reach | SMS and alert-page views per alert |
+| Outcomes (long term) | Change in diarrhoea / cholera incidence in pilot districts vs. comparison districts |
+
+SDG indicators served: **6.1.1** (safely managed drinking water), **6.3.2** (ambient water quality), **6.4.2** (water stress), **6.5.1** (integrated water resources management), and health target **3.9.2** (deaths from unsafe WASH).
+
+---
+
+## 10. Roadmap
+
+| Phase | Deliverables |
+|---|---|
+| **Now (MVP)** | Models, Safety Score, API, dashboard, offline Field Kit, alerts, synthetic Cameroon pilot |
+| **Next 3 months** | Live Landsat/Sentinel-2 extraction for the 16 sites; SMS gateway (Africa's Talking / Orange); PostgreSQL/PostGIS; tester accounts and supervisor review |
+| **3–9 months** | Field pilot with a health district: collect labelled Cameroonian samples and **re-train / fine-tune** the chemistry model on local data; conformal prediction intervals; DHIS2 connector |
+| **9–18 months** | National roll-out; WhatsApp bot; community-radio scripts; vernacular-language audio alerts (e.g. Pidgin, Fulfulde, Ewondo, Duala); low-cost IoT sensors at key intakes |
+| **18 months+** | Lake Chad basin and CEMAC expansion; parametric-insurance indices; open data portal |
+
+---
+
+## 11. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Model trained on South African rivers may not transfer | Treated as a first screen only; field tests override; re-training on Cameroonian data is the first pilot goal |
+| Cloud cover in the rainy season blocks imagery | Sentinel-2 + Landsat fusion, climate-only fallback, more weight on field tests |
+| False reassurance | Hard rules: no "safe" without a microbiology test; any E. coli → boil |
+| Alert fatigue | Ranked alerts, confidence levels, thresholds tuned with health officers |
+| Data access (health, gauges) | Partnership agreements with MINSANTE / MINEE; aggregated data only |
+| Tester retention | Stipends, recognition, feedback loop in the app, integration with existing community-health-worker programmes |
+| Connectivity | Offline-first app, SMS fallback, small page weight |
+| Sustainability after grants | Diversified B2G, NGO, enterprise and data revenue (§7) |
+
+---
+
+## 12. Sources
+
+Figures quoted in this brief are approximate and should be checked against the latest editions before external use:
+
+- WHO/UNICEF Joint Monitoring Programme (JMP): *Progress on household drinking water, sanitation and hygiene*, country file for Cameroon and regional estimates for sub-Saharan Africa. https://washdata.org
+- WHO: Disease Outbreak News and AFRO situation reports on cholera in Cameroon (2021–2023). https://www.who.int/emergencies/disease-outbreak-news
+- UNEP / FAO and the Lake Chad Basin Commission: assessments of Lake Chad surface-area change since the 1960s.
+- UN SDG 6 indicator metadata. https://sdgs.un.org/goals/goal6
+- EY AI & Data Challenge: water-quality dataset and starter notebooks (see `research/01_water_quality_prediction`).
+- USGS Landsat Collection 2, ESA Copernicus Sentinel-2, TerraClimate (Abatzoglou et al., 2018), via the Microsoft Planetary Computer.
+- WHO *Guidelines for Drinking-water Quality*, 4th edition with addenda (parameter ranges used in the WQI).
+
+---
+
+*JalMaji is decision support. It does not replace laboratory confirmation or the instructions of the health authorities.*
