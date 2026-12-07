@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#06202a">
+<title data-i18n-title="JalMaji · Explore the planet">JalMaji · Explore the planet</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/theme.js"></script>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/explore.css"></head>
+<body class="xp-body"><a class="skip" href="#xp" data-i18n="Skip to content">Skip to content</a>
+<header class="top"><a href="/" class="brand">JalMaji <span class="tag" data-i18n="Planet">Planet</span></a>
+  <nav class="l-nav" aria-label="Main"><a href="/explore" aria-current="page" data-i18n="Explore">Explore</a><a href="/call" data-i18n="Call">Call</a><a href="/command" data-i18n="Command">Command</a><a href="/dashboard" data-i18n="Dashboard">Dashboard</a><a href="/field" data-i18n="Field Kit">Field Kit</a><a href="/alerts" data-i18n="Community Alerts">Community Alerts</a></nav></header>
+<main id="xp" class="xp" tabindex="-1">
+  <section class="xp-stage" aria-label="Globe">
+    <canvas id="globe" aria-label="Interactive globe: click any place to check its water" role="img"></canvas>
+    <div class="xp-fallback" id="globe-fallback" hidden><p data-i18n="This device cannot draw the 3D globe. Search for a place instead.">This device cannot draw the 3D globe. Search for a place instead.</p></div>
+    <div class="xp-hover" id="hover" aria-hidden="true"></div>
+    <div class="xp-legend" id="legend">
+      <p class="xp-legend-t" data-i18n="People with at least basic drinking water">People with at least basic drinking water</p>
+      <div class="xp-ramp"><span>30%</span><i></i><span>100%</span></div>
+      <label><input type="checkbox" data-layer="floods" checked> <b class="sw sw-flood"></b> <span data-i18n="Flood alerts now (GDACS)">Flood alerts now (GDACS)</span> <em id="n-floods"></em></label>
+      <label><input type="checkbox" data-layer="train" checked> <b class="sw sw-train"></b> <span data-i18n="Rivers the AI learned from">Rivers the AI learned from</span> <em id="n-train"></em></label>
+      <label><input type="checkbox" data-layer="pilot" checked> <b class="sw sw-pilot"></b> <span data-i18n="Cameroon pilot water points">Cameroon pilot water points</span></label>
+    </div>
+    <div class="xp-ticker" id="who" aria-live="off"></div>
+  </section>
+
+  <section class="xp-panel" aria-labelledby="xp-t">
+    <p class="eyebrow"><span data-i18n="Live, anywhere on Earth">Live, anywhere on Earth</span></p>
+    <h1 id="xp-t" data-i18n="Check any water on the planet.">Check any water on the planet.</h1>
+    <p class="xp-lead" data-i18n="Tap the globe or search a place. Nine public data sources answer live, the AI reads the water, and you get one plain verdict.">Tap the globe or search a place. Nine public data sources answer live, the AI reads the water, and you get one plain verdict.</p>
+    <form class="xp-search" id="search" role="search">
+      <label class="sr" for="q" data-i18n="Search a town, river or lake">Search a town, river or lake</label>
+      <input id="q" autocomplete="off" data-i18n-attr="placeholder:Search a town, river or lake" placeholder="Search a town, river or lake">
+      <button class="btn" type="submit" data-i18n="Search">Search</button>
+      <ul id="results" class="xp-results" role="listbox" hidden></ul>
+    </form>
+    <div class="xp-row">
+      <button class="btn ghost sm" id="locate" type="button" data-i18n="Use my location">Use my location</button>
+      <label class="xp-src"><span data-i18n="Water source">Water source</span>
+        <select id="src"><option value="river" data-i18n="River or lake">River or lake</option><option value="spring" data-i18n="Spring or well">Spring or well</option><option value="tap" data-i18n="Tap or kiosk">Tap or kiosk</option></select></label>
+    </div>
+    <div class="xp-picks" id="picks"></div>
+
+    <ol class="xp-pipe" id="pipe" hidden>
+      <li class="st" data-st="sense"><h3><b>1</b> <span data-i18n="Sense">Sense</span> <em data-i18n="public data, live">public data, live</em></h3><ul id="srcs" class="xp-srcs"></ul></li>
+      <li class="st" data-st="predict"><h3><b>2</b> <span data-i18n="Predict">Predict</span> <em data-i18n="the JalMaji chemistry model">the JalMaji chemistry model</em></h3><div id="predict"></div></li>
+      <li class="st" data-st="verify"><h3><b>3</b> <span data-i18n="Verify">Verify</span> <em data-i18n="people and places on the ground">people and places on the ground</em></h3><div id="verify"></div></li>
+      <li class="st" data-st="act"><h3><b>4</b> <span data-i18n="Act">Act</span> <em data-i18n="one plain answer">one plain answer</em></h3><div id="act"></div></li>
+    </ol>
+    <p class="err" id="err" role="alert"></p>
+    <p class="hint xp-credits"><span data-i18n="Data:">Data:</span> <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (ERA5, GFS, GloFAS · CC BY 4.0) ·
+      <a href="https://data.worldbank.org/" target="_blank" rel="noopener">World Bank</a> / WHO-UNICEF JMP · <a href="https://www.who.int/data/gho" target="_blank" rel="noopener">WHO GHO</a> &amp; Disease Outbreak News ·
+      <a href="https://www.gdacs.org/" target="_blank" rel="noopener">GDACS</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Natural Earth</p>
+  </section>
+</main>
+<div id="live" class="sr" role="status" aria-live="polite"></div><script type="module" src="/explore.js"></script></body></html>
