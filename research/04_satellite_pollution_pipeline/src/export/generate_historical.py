@@ -133,3 +133,89 @@ BASE_WQI: dict[str, float] = {
     "Ölfusá (Selfoss)":      275,
 }
 
+# ── Seasonal amplitude ────────────────────────────────────────────────────────
+# Peak-to-trough WQI swing across the year.
+# Mediterranean / dry-summer rivers: high (30–40)
+# Atlantic / maritime rivers: low (14–20)
+# Continental / boreal rivers: moderate (20–28)
+
+SEASONAL_AMP: dict[str, float] = {
+    # Poland (8) — continental, strong summer runoff
+    "Odra (Wrocław)":        25, "Vistula (Warsaw)":      28, "Vistula (Kraków)":     26,
+    "Warta (Poznań)":        26, "Bug (Brest)":            28, "San (Przemyśl)":       25,
+    "Pilica (Tomaszów)":     25, "Narew (Łomża)":         28,
+    # Germany (10)
+    "Rhine (Cologne)":       20, "Rhine (Düsseldorf)":    20, "Elbe (Hamburg)":       20,
+    "Elbe (Dresden)":        22, "Danube (Regensburg)":   24, "Main (Frankfurt)":     20,
+    "Spree (Berlin)":        22, "Weser (Bremen)":        18, "Neckar (Stuttgart)":   22,
+    "Isar (Munich)":         24,
+    # France (8)
+    "Seine (Paris)":         20, "Rhône (Lyon)":          25, "Rhône (Avignon)":      30,
+    "Loire (Nantes)":        20, "Loire (Orléans)":       22, "Garonne (Bordeaux)":   22,
+    "Marne (Châlons)":       20, "Saône (Chalon)":        22,
+    # United Kingdom (5) — maritime, low seasonality
+    "Thames (London)":       16, "Severn (Bristol)":      16, "Mersey (Liverpool)":   15,
+    "Tyne (Newcastle)":      18, "Clyde (Glasgow)":       18,
+    # Italy (6)
+    "Po (Turin)":            22, "Po (Ferrara)":          25, "Tiber (Rome)":         30,
+    "Arno (Florence)":       28, "Adige (Verona)":        22, "Piave (Belluno)":      20,
+    # Spain (5) — dry Mediterranean/continental, high amplitude
+    "Ebro (Zaragoza)":       35, "Tagus (Toledo)":        38, "Guadalquivir (Seville)": 40,
+    "Duero (Valladolid)":    35, "Miño (Ourense)":        28,
+    # Netherlands (3)
+    "Rhine (Rotterdam)":     18, "Maas (Maastricht)":     18, "IJssel (Deventer)":    18,
+    # Belgium (2)
+    "Schelde (Antwerp)":     18, "Meuse (Liège)":         20,
+    # Portugal (2)
+    "Tagus (Lisbon)":        32, "Douro (Porto)":         28,
+    # Ireland (2) — maritime, very low seasonality
+    "Liffey (Dublin)":       14, "Shannon (Limerick)":    16,
+    # Switzerland (3) — alpine snowmelt
+    "Rhine (Basel)":         22, "Aare (Bern)":           20, "Limmat (Zurich)":      20,
+    # Austria (4) — alpine
+    "Danube (Vienna)":       22, "Inn (Innsbruck)":       22, "Salzach (Salzburg)":   20,
+    "Mur (Graz)":            24,
+    # Czechia (2)
+    "Vltava (Prague)":       22, "Elbe (Ústí)":          22,
+    # Slovakia (2)
+    "Danube (Bratislava)":   22, "Váh (Trenčín)":         22,
+    # Hungary (3)
+    "Danube (Budapest)":     25, "Tisza (Szeged)":        28, "Rába (Győr)":           24,
+    # Slovenia (2)
+    "Sava (Ljubljana)":      22, "Drava (Maribor)":       22,
+    # Croatia (2)
+    "Sava (Zagreb)":         25, "Drava (Osijek)":        25,
+    # Romania (4) — continental, strong seasonality
+    "Danube (Galați)":       28, "Mureș (Arad)":          28, "Olt (Slatina)":        28,
+    "Prut (Iași)":           30,
+    # Bulgaria (2) — Mediterranean influence
+    "Danube (Ruse)":         28, "Maritsa (Plovdiv)":     32,
+    # Serbia (2)
+    "Danube (Belgrade)":     25, "Sava (Belgrade)":       25,
+    # Greece (3) — Mediterranean
+    "Aliakmonas (Kozani)":   35, "Pinios (Larissa)":      35, "Axios (Thessaloniki)":  35,
+    # Sweden (3) — boreal
+    "Göta älv (Gothenburg)": 20, "Klarälven (Karlstad)":  22, "Dalälven (Falun)":     20,
+    # Norway (3) — maritime
+    "Glomma (Sarpsborg)":    18, "Drammenselva (Drammen)": 18, "Lågen (Lillehammer)": 20,
+    # Finland (3) — subarctic
+    "Kymijoki (Kouvola)":    22, "Vuoksi (Lappeenranta)": 20, "Oulujoki (Oulu)":      20,
+    # Denmark (2)
+    "Gudenå (Silkeborg)":    18, "Odense Å (Odense)":     18,
+    # Lithuania (2)
+    "Neris (Vilnius)":       25, "Nemunas (Kaunas)":      25,
+    # Latvia (2)
+    "Daugava (Riga)":        24, "Gauja (Valmiera)":      22,
+    # Estonia (2)
+    "Emajõgi (Tartu)":       24, "Pärnu (Pärnu)":         22,
+    # Ukraine (2) — continental
+    "Dnipro (Kyiv)":         28, "Dniester (Odessa)":     25,
+    # Moldova (1)
+    "Dniester (Tiraspol)":   28,
+    # Luxembourg (1)
+    "Alzette (Luxembourg)":  20,
+    # Iceland (1) — subarctic maritime, very low seasonality
+    "Ölfusá (Selfoss)":      12,
+}
+
+
