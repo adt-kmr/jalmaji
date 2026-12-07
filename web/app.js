@@ -76,3 +76,35 @@ export function createApp(opts = {}) {
   }));
   app.get('/api/alerts', live((req, res) => res.json(pilot.alerts(req.query.lang === 'fr' ? 'fr' : 'en'))));
 
+  // anywhere on Earth: the same pipeline on demand
+  app.get('/api/live/point', limit, wrap((req) => engine.assess(num(req.query.lat), num(req.query.lon), { name: req.query.name ? String(req.query.name).slice(0, 80) : null })));
+  // the same, streamed: each public source reports the moment it answers (Server-Sent Events)
+  app.get('/api/live/stream', limit, async (req, res) => {
+    const lat = num(req.query.lat), lon = num(req.query.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return res.status(400).json({ error: 'Bad coordinates' });
+    res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.flushHeaders?.();
+    let open = true; req.on('close', () => { open = false; });
+    const send = (ev, data) => { if (open) res.write(`event: ${ev}
+data: ${JSON.stringify(data)}
+
+`); };
+    try {
+      const result = await engine.assess(lat, lon, { name: req.query.name ? String(req.query.name).slice(0, 80) : null, sourceType: ['river', 'lake', 'spring', 'well', 'tap'].includes(req.query.src) ? req.query.src : null,
+        onEvent: (e) => send(e.type, e) });
+      send('result', result);
+    } catch (e) { send('failure', { error: e.status ? e.message : 'A public data source did not answer, try again' }); }
+    res.end();
+  });
+  app.get('/api/live/search', wrap((req) => {
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    if (q.length < 2) throw Object.assign(new Error('Type at least 2 letters'), { status: 400 });
+    return engine.search(q);
+  }));
+  app.get('/api/live/waterpoints', wrap((req) => {
+    const lat = num(req.query.lat), lon = num(req.query.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw Object.assign(new Error('Bad coordinates'), { status: 400 });
+    return engine.waterPoints(lat, lon, Math.min(8000, Math.max(500, num(req.query.r) || 3000)));
+  }));
+  app.get('/api/live/world', wrap(() => engine.world()));
+
