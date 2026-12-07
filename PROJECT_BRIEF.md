@@ -119,3 +119,86 @@ Deployment path for Cameroon: replace the synthetic generator with (a) live Land
 
 ## 5. AI and models
 
+### 5.1 Chemistry from space: `WaterQualityModel`
+
+- **Task.** Regress three water-chemistry targets from satellite and climate features. Modelling is done in `log1p` space because the targets are heavily skewed.
+- **Features (23).**
+  - 3 Landsat bands (blue, NIR, SWIR1).
+  - 7 TerraClimate variables.
+  - 13 engineered indices: NDMI, MNDWI, NDTI, NDSSI, NDVI, chlorophyll proxy, red/blue ratio, water balance and water deficit (ppt vs. PET), temperature range, runoff ratio, soil-wash, and rain vs. vegetation.
+- **Algorithm.** XGBoost (700 trees, learning rate 0.03, max depth 6, subsampling and L1/L2 regularisation). Falls back to scikit-learn's HistGradientBoosting when XGBoost is not installed.
+- **Validation.** `GroupKFold(5)` **by location**. Every test fold contains only rivers the model never saw. This is deliberately harder than a random split, which leaks information between nearby samples of the same river and inflates scores.
+
+| Target | R² (log) | R² | RMSE |
+|---|---|---|---|
+| Total alkalinity | **0.263** | 0.211 | 66.3 mg/L |
+| Electrical conductance | **0.218** | 0.200 | 305.8 µS/cm |
+| Dissolved reactive phosphorus | **0.053** | −0.034 | 51.8 µg/L |
+
+**What this means.** Satellites can explain about a quarter of the variance in alkalinity and conductivity on unseen rivers, enough to rank sites and spot trends. Phosphorus is close to unpredictable from space at this resolution. JalMaji therefore **never uses the chemistry model alone**: it is one 22%-weighted signal in the Safety Score, it is labelled "satellite-based", and field tests override it. The most important features are temperature range, soil moisture, soil-wash and turbidity indices, which is physically plausible: run-off brings dissolved solids.
+
+### 5.2 Water Quality Index
+
+A weighted arithmetic index from 0 to 100. Each parameter gets a sub-index between 0 and 100 based on WHO / national guideline ranges.
+
+- **Weights:** E. coli 0.30, turbidity 0.15, pH 0.10, nitrate 0.10, conductivity 0.09, phosphorus 0.09, free chlorine 0.08, alkalinity 0.05, dissolved oxygen 0.04.
+- **Rule:** any detectable E. coli caps the WQI at 45.
+- **Bands:** excellent ≥ 80, good ≥ 60, fair ≥ 40, poor ≥ 20, very poor below 20.
+
+### 5.3 JalMaji Safety Score
+
+The Safety Score fuses six signals, each scored 0–1 for risk:
+
+| Signal | Weight | Source |
+|---|---|---|
+| Microbial (E. coli) | 0.30 | Field test |
+| Chemistry (WQI) | 0.22 | Field test, lab or satellite estimate |
+| Rain shock (7-day rain vs. seasonal normal) | 0.14 | TerraClimate / rain gauges |
+| Sanitation gap upstream | 0.14 | JMP / census |
+| Outbreak pressure (cases in last 14 days) | 0.12 | DHIS2 |
+| Anomaly | 0.08 | IsolationForest |
+
+- **Score:** 100 × (1 − weighted risk).
+- **Levels:** **safe** ≥ 75, **caution** ≥ 58, **boil** ≥ 40, **unsafe** below 40.
+- **Hard rules, which override the average:**
+  - any E. coli → at least *boil*;
+  - E. coli ≥ 100 CFU/100 mL, or E. coli together with ≥ 5 nearby cases → *unsafe*.
+- **Each score returns:** its drivers (points lost per signal, with EN/FR text), advice in EN/FR, a confidence level that drops with missing signals and stale tests, and a disclaimer.
+
+### 5.4 Anomaly detection: `SensorAnomalyDetector`
+
+- An IsolationForest is trained on each site's own history, with 5% expected contamination.
+- It returns an anomaly flag, a score, and the **driver**: the parameter furthest from that site's normal, as a z-score.
+- The goal is to catch illegal discharges, pipe bursts and failing treatment plants that a fixed national threshold would miss.
+
+### 5.5 Forecasting: `WQIForecaster`
+
+- Quantile gradient boosting (P10/P50/P90) using lagged WQI, rolling statistics, rain and seasonality.
+- Horizons are 1, 7, 14 and 30 days, interpolated to daily values.
+- Hold-out results on the pilot series:
+
+| Horizon | MAE (WQI points) | P10–P90 coverage |
+|---|---|---|
+| 1 day | 5.4 | 0.70 |
+| 7 days | 7.0 | 0.65 |
+| 14 days | 7.1 | 0.67 |
+| 30 days | 7.5 | 0.63 |
+
+The nominal P10–P90 coverage is 0.80; the observed 0.63–0.70 means the intervals are slightly too narrow. This is documented, and conformal calibration is on the roadmap. These numbers come from **synthetic** pilot series, so they show that the pipeline works, not how it performs in the field.
+
+### 5.6 Streamflow and drought allocation
+
+- **Streamflow.** A quantile GBM forecasts river flow 7 days ahead. The flow is mapped to crisis levels (normal, alert, crisis, severe) using two thresholds: the alert-level low-flow target (**DOE**, *débit objectif d'étiage*) and the crisis flow (**DCR**, *débit de crise*).
+- **Allocation game** (ported from the research notebooks):
+  - Quotas shrink by priority as the crisis level rises.
+  - Vital uses (drinking water, clinics) are never cut or fined.
+  - Over-users pay fines proportional to their income; under-users are rewarded when the river is stressed.
+  - The simulation reports both ecological and economic impact, which a basin authority needs to defend a decision publicly.
+- **In the dashboard:** a slider lets an operator ask "what if the flow were X?" and see the effect live.
+- **Evidence from the research simulations** (216 scenarios per policy, varying forecast bias, uncertainty and scarcity):
+  - Ecological score: priority quotas + incentives **0.95**, uniform restrictions **0.81**.
+  - Economic score: **0.87** vs **0.07**.
+  - Drinking-water priority respected: **84%** of scenarios vs **61%**.
+
+  See `research/03_water_allocation_game_theory`.
+
