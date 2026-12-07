@@ -118,3 +118,114 @@ ax.legend(framealpha=0.9)
 fig.tight_layout()
 save(fig, "04_waterly_oxygen.png")
 
+# ── 5. MPWiK turbidity by station ────────────────────────────────────────────
+
+print("Plotting MPWiK turbidity...")
+turb = meas[meas["parameter"] == "turbidity"].copy()
+turb_2024 = turb[turb["timestamp"].dt.year == 2024]
+
+fig, axes = plt.subplots(2, 1, figsize=(14, 8), sharex=True)
+for ax, station, color in zip(axes, sorted(turb_2024["station"].unique()), COLORS):
+    sub = turb_2024[turb_2024["station"] == station].set_index("timestamp")
+    # Clip extreme outliers for visibility (> 99.5th pct)
+    p995 = sub["value"].quantile(0.995)
+    sub_clip = sub["value"].clip(upper=p995)
+    ax.plot(sub_clip.index, sub_clip.values, color=color, linewidth=0.7, alpha=0.6)
+    roll_turb = sub_clip.rolling("24h").mean()
+    ax.plot(roll_turb.index, roll_turb.values, color="black", linewidth=1.8, label="24h mean")
+    ax.set_title(f"MPWiK Turbidity — {station} (2024)", fontsize=12, fontweight="bold")
+    ax.set_ylabel("Turbidity (NTU)")
+    ax.legend(framealpha=0.9)
+
+axes[-1].set_xlabel("Date")
+axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+axes[-1].xaxis.set_major_locator(mdates.MonthLocator())
+plt.xticks(rotation=25)
+fig.suptitle("MPWiK — Turbidity by Station (2024)", fontsize=14, fontweight="bold", y=1.01)
+fig.tight_layout()
+save(fig, "05_mpwik_turbidity_by_station.png")
+
+# ── 6. MPWiK dissolved oxygen ────────────────────────────────────────────────
+
+print("Plotting MPWiK dissolved oxygen...")
+do = meas[(meas["parameter"] == "dissolved_oxygen") & (meas["timestamp"].dt.year == 2024)].copy()
+do_station = do[do["station"] == "Oława-Stacja"].set_index("timestamp")
+
+fig, ax = plt.subplots(figsize=(14, 4))
+ax.plot(do_station.index, do_station["value"], color=COLORS[0], linewidth=0.7, alpha=0.6, label="Raw")
+roll_do = do_station["value"].rolling("24h").mean()
+ax.plot(roll_do.index, roll_do.values, color="steelblue", linewidth=2, label="24h mean")
+ax.axhline(5.0, color="red", linestyle="--", linewidth=1.2, alpha=0.7, label="Critical threshold (5 mgO2/L)")
+ax.set_title("MPWiK — Dissolved Oxygen at Oława-Stacja (2024)", fontsize=14, fontweight="bold")
+ax.set_xlabel("Date")
+ax.set_ylabel("Dissolved O2 (mgO2/L)")
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+ax.xaxis.set_major_locator(mdates.MonthLocator())
+plt.xticks(rotation=25)
+ax.legend(framealpha=0.9)
+fig.tight_layout()
+save(fig, "06_mpwik_dissolved_oxygen.png")
+
+# ── Compute anomaly stats for notebook text ──────────────────────────────────
+
+wqi_min   = waterly["wqi"].min()
+wqi_min_t = waterly.loc[waterly["wqi"].idxmin(), "timestamp"]
+do_min    = waterly["oxygen_mg_l"].min()
+do_min_t  = waterly.loc[waterly["oxygen_mg_l"].idxmin(), "timestamp"]
+turb_max  = turb_2024["value"].max()
+turb_max_t = turb_2024.loc[turb_2024["value"].idxmax(), "timestamp"]
+
+stats = {
+    "wqi_min": float(wqi_min),
+    "wqi_min_t": str(wqi_min_t),
+    "do_min": float(do_min),
+    "do_min_t": str(do_min_t),
+    "turb_max": float(turb_max),
+    "turb_max_t": str(turb_max_t),
+    "waterly_rows": int(len(waterly)),
+    "meas_rows": int(len(meas)),
+    "samp_rows": int(len(samp)),
+    "waterly_date_min": str(waterly["timestamp"].min()),
+    "waterly_date_max": str(waterly["timestamp"].max()),
+    "meas_date_min": str(meas["timestamp"].min()),
+    "meas_date_max": str(meas["timestamp"].max()),
+}
+print("Stats:", stats)
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Build the .ipynb
+# ══════════════════════════════════════════════════════════════════════════════
+
+NB_PATH = ROOT / "notebooks" / "01_exploration.ipynb"
+
+cells = []
+
+# ── Title ─────────────────────────────────────────────────────────────────────
+cells.append(new_markdown_cell("""\
+# JalMaji research — Data Exploration
+**Data sources:** Waterly buoy sensor · MPWiK continuous measurements · MPWiK laboratory samples
+**Purpose:** Understand signal quality, date coverage, parameter distributions, and flag visible anomalies before feature engineering.\
+"""))
+
+# ── Setup ─────────────────────────────────────────────────────────────────────
+cells.append(new_code_cell("""\
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd().parent))
+
+import warnings
+warnings.filterwarnings("ignore")
+
+import pandas as pd
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+import seaborn as sns
+
+from src.config import WATERLY_PARQUET, MPWIK_MEASUREMENTS_PARQUET, MPWIK_SAMPLES_PARQUET
+
+OUT_DIR = Path.cwd().parent / "data" / "outputs" / "exploration"
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+
