@@ -235,3 +235,66 @@ function respond(m) {
       onHold: () => { feed('human', B(`Held all actions for ${shortName(site.name)}.`, `Toutes les actions suspendues pour ${shortName(site.name)}.`), 'warn'); m.done = true; } });
   }
 }
+const levelWord = (l, lang) => (lang === 'fr' ? { safe: 'sûr', caution: 'prudence', boil: 'à faire bouillir', unsafe: 'ne pas boire' } : { safe: 'safe', caution: 'use with care', boil: 'boil first', unsafe: 'do not drink' })[l] || l;
+
+function dispatchCourier(m, tablets) {
+  const site = { lat: m.site.lat + 0.012, lon: m.site.lon + 0.01 };   // the health centre next to the water point
+  const c = [...drones.values()].filter((d) => d.type === 'courier' && !busy(d) && d.battery > 60 && kmBetween(d.home, site) <= d.radius_km)
+    .sort((a, b) => kmBetween(a.home, site) - kmBetween(b.home, site))[0];
+  if (!c) { feed('fleet', B(`No courier drone within ${70} km of ${shortName(m.site.name)}: the tablets go by road from the district store.`, `Aucun drone livreur à moins de 70 km de ${shortName(m.site.name)} : les comprimés partent par la route.`), 'warn'); return; }
+  m.courier = c.id; c.carrying = true; m.courierActive = true;
+  feed('fleet', B(`${c.id} loading ${tablets} chlorine tablets for ${m.site.city} (${Math.round(kmBetween(c.home, site))} km).`, `${c.id} charge ${tablets} comprimés de chlore pour ${m.site.city} (${Math.round(kmBetween(c.home, site))} km).`), 'info');
+  c.legs = [{ k: 'wait', dur: 40, ph: 'preflight' }, { k: 'call', fn: () => SND.takeoff() }, { k: 'alt', to: ALT.courier, rate: 4, ph: 'takeoff' }, { k: 'fly', to: site, ph: 'outbound' },
+    { k: 'alt', to: 25, rate: 3, ph: 'descending' },
+    { k: 'call', fn: () => { c.carrying = false; scene.drop(site.lat, site.lon); stats.deliveries++; feed('fleet', B(`${c.id} dropped the tablets at the health centre in ${m.site.city}.`, `${c.id} a largué les comprimés au centre de santé de ${m.site.city}.`), 'good'); } },
+    { k: 'wait', dur: 15, ph: 'drop' }, { k: 'alt', to: ALT.courier, rate: 4, ph: 'climbing' }, ...homeLegs(c),
+  ];
+  c.legs.splice(c.legs.length - 1, 0, { k: 'call', fn: () => { m.courierActive = false; } });
+}
+
+// ---------------------------------------------------------------- forward pad (a person decides)
+function proposePad(p) {
+  const covers = p.covers.map((id) => shortName(missions.get([...missions.keys()].find((k) => missions.get(k).site_id === id))?.site.name || id));
+  approval({ agent: 'planner', title: B(`Open a forward pad at ${p.at.name}`, `Ouvrir une base avancée à ${p.at.name}`),
+    body: [B(`A truck brings ${p.fleet.length} drones (${p.fleet.join(', ')}) in about 45 min. Covers: ${covers.join(', ')}.`, `Un camion apporte ${p.fleet.length} drones en 45 min environ. Couvre : ${covers.join(', ')}.`)],
+    onApprove: () => openPad(p), onHold: () => feed('human', B(`Kept ${p.at.name} closed: a field team will go instead.`, `${p.at.name} reste fermé : une équipe de terrain ira.`), 'warn') });
+}
+async function openPad(p) {
+  feed('human', B(`Approved the forward pad at ${p.at.name}.`, `Base avancée approuvée à ${p.at.name}.`), 'decision');
+  pads.push(p.pad);
+  try {
+    const np = await api(`/api/command/plan?pads=${pads.join(',')}`);
+    const hub = np.hubs.find((h) => h.id === p.pad); if (!hub) return;
+    hubs.set(hub.id, hub); scene.addHub(hub, { forward: true });
+    np.fleet.filter((d) => d.hub === hub.id).forEach((d, k, arr) => addDroneState(d, hub, k, arr.length, [{ k: 'wait', dur: 45 * 60, ph: 'road' }]));
+    feed('planner', B(`Forward pad ${hub.name} set up. Drones arrive by road in about 45 min.`, `Base avancée ${hub.name} installée. Les drones arrivent par la route dans 45 min environ.`), 'decision');
+    for (const nm of np.missions) {
+      const old = [...missions.values()].find((x) => x.site_id === nm.site_id);
+      if (!old || old.state !== 'out_of_range' || nm.status !== 'go') continue;
+      Object.assign(old, { ...nm, id: old.id, state: 'planned', readyAt: simMs + 46 * 60e3, hold: B('drones on the road', 'drones sur la route') });
+      feed('planner', B(`${old.id} ${shortName(nm.site.name)} re-planned from ${hub.name}: ${Math.round(nm.dist_km)} km${nm.drones.relay ? `, ${nm.drones.relay} relays the link` : ''}.`, `${old.id} ${shortName(nm.site.name)} replanifié depuis ${hub.name} : ${Math.round(nm.dist_km)} km${nm.drones.relay ? `, ${nm.drones.relay} relaie la liaison` : ''}.`), 'decision');
+    }
+    renderMissions(true);
+  } catch (e) { feed('planner', B(`Could not re-plan: ${e.message}`, `Replanification impossible : ${e.message}`), 'warn'); }
+}
+
+// ---------------------------------------------------------------- the clock
+function tick(dtReal) {
+  if (!paused && plan) {
+    const sdt = dtReal * speed;
+    simMs += sdt * 1000;
+    timers.sort((a, b) => a.at - b.at);
+    while (timers.length && timers[0].at <= simMs) timers.shift().fn();
+    for (const d of drones.values()) step(d, sdt);
+    if (launched) for (const m of missions.values()) {
+      if (m.state === 'planned' && (!m.readyAt || simMs >= m.readyAt) && m.status === 'go' && !m.waitTimer) launch(m);
+      if (m.state === 'queued') { const w = [...drones.values()].find((d) => d.type === 'sampler' && d.hub === m.hub && !busy(d) && d.battery >= 80);
+        if (w) { m.drones = { sampler: w.id, scout: null, relay: null }; m.link = m.dist_km > 40 ? 'store_forward' : 'direct'; m.state = 'planned'; m.status = 'go'; launch(m); } }
+      if (m.state === 'launched' && m.err && !m.result && m.landed) { m.state = 'hold'; m.hold = B('on-board analysis failed: bottles go to the lab', 'analyse embarquée échouée : flacons au laboratoire'); }
+      if (m.state === 'launched' && m.analysed && m.landed && m.done !== false && !m.courierActive && (m.done || !m.result?.response.needs_approval)) m.state = 'done';
+      progress(m);
+    }
+    if (launched && !reported && [...missions.values()].every((m) => !['launched', 'queued'].includes(m.state) && !(m.state === 'planned' && m.readyAt)) && [...missions.values()].some((m) => m.state === 'done')) { reported = true; setTimeout(showReport, 1200); }
+  }
+  for (const d of drones.values()) scene.setDrone(d.id, { lat: d.lat, lon: d.lon, alt: d.alt, heading: d.heading, winch: d.winch, scanning: d.scanning, flying: d.alt > 0.5, carrying: d.carrying });
+}
