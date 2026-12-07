@@ -138,3 +138,55 @@ function spark(fc) {
     <line x1="4" x2="${W - 4}" y1="${Y(58)}" y2="${Y(58)}" class="g"/><line x1="4" x2="${W - 4}" y1="${Y(40)}" y2="${Y(40)}" class="g"/></svg>
     <p class="hint">${t('16-day outlook from 31 rain-forecast runs: line = most likely, band = range.')}</p>`;
 }
+function result(r) {
+  lastResult = r;
+  stage('act'); $$('#pipe .st').forEach((el) => el.classList.add('done'));
+  if (r.chemistry) predict({ ...r.chemistry, credibility: r.chemistry.credibility });
+  const cr = r.chemistry?.credibility;
+  if (cr) $('#predict').insertAdjacentHTML('beforeend', `<p class="hint">${t('Nearest river the model learned from: {k} km away.', { k: num(cr.nearest_training_km) })} ${cr.outside.length ? t('Outside its training range: {f}.', { f: cr.outside.join(', ') }) : ''}</p>`);
+  drawVerify(r);
+  const s = r.score, sg = r.signals, c = 2 * Math.PI * 52;
+  const facts = [
+    sg.rain_7d_mm != null && [t('Rain, last 7 days'), `${num(sg.rain_7d_mm)} mm`, `${t('normal')} ${num(sg.rain_norm_7d_mm)} mm`],
+    sg.river && [t('River flow'), `${num(sg.river.discharge)} m³/s`, sg.river.high_now ? t('far above normal') : sg.river.flood_ahead ? t('flood peak ahead') : `${t('normal')} ${num(sg.river.normal)}`],
+    sg.sanitation_used && [t('Basic sanitation'), `${num(sg.sanitation_used.value)}%`, `${t(sg.sanitation_used.scope)} · ${sg.sanitation_used.year}`],
+    sg.water_basic && [t('Basic drinking water'), `${num(sg.water_basic.value)}%`, `${t('national')} · ${sg.water_basic.year}`],
+    sg.outbreak_news?.length && [t('WHO outbreak news'), esc(sg.outbreak_news[0].title), day(sg.outbreak_news[0].date)],
+    sg.floods_nearby?.length && [t('Flood alert'), esc(sg.floods_nearby[0].name || 'GDACS'), `${num(sg.floods_nearby[0].km)} km`],
+  ].filter(Boolean);
+  $('#act').innerHTML = `<div class="xp-verdict lv-${s.level}">
+      <svg viewBox="0 0 120 120" class="xp-gauge" aria-hidden="true"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" stroke="${COL[s.level]}" stroke-dasharray="0 ${c}"/><text x="60" y="66" text-anchor="middle">${Math.round(s.score)}</text></svg>
+      <div><p class="xp-place">${esc(r.name || current?.name || '')} · ${esc(r.country?.name || '')}</p>${levelBadge(s.level)} <span class="badge b-info">${t('confidence')}: ${esc(t(s.confidence))}</span>
+        <p class="xp-advice">${esc(s.advice[LANG] || s.advice.en)}</p></div></div>
+    ${s.drivers.length ? `<p class="xp-why"><b>${t('Why')}:</b> ${s.drivers.map((d) => esc(d[LANG] || d.en)).join(' · ')}</p>` : ''}
+    <dl class="xp-facts">${facts.map(([a, b, c2]) => `<div><dt>${a}</dt><dd>${b}<span>${c2}</span></dd></div>`).join('')}</dl>
+    ${spark(r.forecast)}
+    <div class="xp-actions"><button class="btn" id="speak" type="button">${t('Hear it')}</button><a class="btn ghost" id="sms" href="#">${t('Send as SMS')}</a><a class="btn ghost" href="/call?lat=${r.lat}&lon=${r.lon}&name=${encodeURIComponent(r.name || current?.name || '')}">${t('Call simulation')}</a></div>
+    <p class="hint">${t('Computed in {s} s from {n} live sources.', { s: num(r.generated_ms / 1000, 1), n: r.sources.filter((x) => x.ok).length })} ${esc(t(s.disclaimer))}</p>`;
+  const fg = $('#act .fg'), end = (s.score / 100) * c;
+  if (calm) fg.setAttribute('stroke-dasharray', `${end} ${c}`);
+  else { const o = { v: 0 }; animate(o, { v: end, duration: 1400, ease: 'outExpo', onUpdate: () => fg.setAttribute('stroke-dasharray', `${o.v} ${c}`) });
+    animate($$('#act .xp-facts > div'), { opacity: [0, 1], translateY: [8, 0], delay: stagger(70), duration: 500, ease: 'outExpo' }); }
+  $('#sms').href = `sms:?body=${encodeURIComponent(smsText(r))}`;
+  $('#speak').onclick = () => speak(sayText(r));
+  announce(`${levelName(s.level)}. ${s.advice[LANG] || s.advice.en}`);
+}
+const smsText = (r) => `JalMaji ${r.name || ''}: ${levelName(r.score.level).toUpperCase()} (${Math.round(r.score.score)}/100). ${r.score.advice[LANG] || r.score.advice.en}`.slice(0, 300);
+export const sayText = (r) => `${t('Water check for {p}.', { p: r.name || r.country?.name || '' })} ${levelName(r.score.level)}. ${r.score.drivers[0] ? `${t('Main reason')}: ${r.score.drivers[0][LANG] || r.score.drivers[0].en}. ` : ''}${r.score.advice[LANG] || r.score.advice.en}`;
+function speak(text) {
+  if (!('speechSynthesis' in window)) { $('#err').textContent = t('Speech is not available in this browser.'); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = LANG === 'fr' ? 'fr-FR' : 'en-GB'; u.rate = 0.95;
+  const v = speechSynthesis.getVoices().find((x) => x.lang.startsWith(LANG)); if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+
+// ------------------------------------------------------------------ boot
+$$('[data-layer]').forEach((c) => (c.onchange = () => globe?.toggle(c.dataset.layer, c.checked)));
+picks();
+initGlobe().then(() => {
+  const q = new URLSearchParams(location.search), la = +q.get('lat'), lo = +q.get('lon');
+  if (q.has('lat') && Number.isFinite(la) && Number.isFinite(lo)) check(la, lo, q.get('name'));
+});
+onLang(() => { globe?.setDark(isDark()); picks(); drawTicker(); if (lastResult) result(lastResult); });
+$('.xp-ramp i').style.background = `linear-gradient(90deg, ${[30, 60, 85, 100].map((v) => `rgb(${rampColor(v).join(',')})`).join(',')})`;
