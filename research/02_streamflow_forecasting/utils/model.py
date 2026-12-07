@@ -152,3 +152,131 @@ def standardize_prediction_intervals(
     return y_pred_lower_std, y_pred_upper_std
 
 
+def compute_per_station_metrics(
+    y_true_std: np.ndarray,
+    y_pred_std: np.ndarray,
+    stations: np.ndarray,
+    y_pred_lower_std: np.ndarray = None,
+    y_pred_upper_std: np.ndarray = None
+) -> pd.DataFrame:
+    """
+    Compute station-level performance metrics including scaled RMSE,
+    scaled MAE, coverage, scaled prediction interval size,
+    and Gaussian negative log-likelihood.
+
+    Parameters:
+        y_true_std (np.ndarray): Standardized ground truth.
+        y_pred_std (np.ndarray): Array of predicted standardized predictions.
+        stations (np.ndarray): Station codes.
+        y_pred_lower_std (np.ndarray): lower prediction interval values.
+        y_pred_upper_std (np.ndarray): upper prediction interval values.
+
+    Returns:
+    pd.DataFrame
+        Dataframe with the following metrics:
+            - station_code: Identifier for the station.
+            - scaled_rmse: Scaled Root Mean Squared Error for the station.
+            - scaled_mae: Scaled Mean Absolute Error for the station.
+            - coverage
+            - scaled_interval_size: Average size of the prediction interval
+            - log_likelihood: Gaussian negative log-likelihood.
+    """
+    station_list = np.unique(stations)
+
+    records = []
+
+    has_intervals = (
+        (y_pred_lower_std is not None) and
+        (y_pred_upper_std is not None)
+    )
+
+    for s in station_list:
+        idx = (stations == s)
+        y_true_s = y_true_std[idx]
+        y_pred_s = y_pred_std[idx]
+
+        rmse_s = sqrt(mean_squared_error(y_true_s, y_pred_s))
+        mae_s = mean_absolute_error(y_true_s, y_pred_s)
+
+        if has_intervals:
+            y_lower_s = y_pred_lower_std[idx]
+            y_upper_s = y_pred_upper_std[idx]
+
+            # Estimate sigma using the 95% confidence interval approximation
+            sigma_s = (y_upper_s - y_lower_s) / 3.29
+
+            # Compute Gaussian negative log-likelihood
+            nll_s = (1 / len(y_true_s)) * np.sum(
+               np.log(sigma_s) + abs((y_true_s - y_pred_s)) / abs(2 * sigma_s)
+            )
+
+            coverage_s = np.mean(
+                (y_true_s >= y_lower_s) & (y_true_s <= y_upper_s))
+            interval_size_s = np.mean(y_upper_s - y_lower_s)
+        else:
+            sigma_s = np.std(y_true_s - y_pred_s)  # Fallback estimation
+            sigma_s = max(sigma_s, 1e-6)  # Ensure non-zero, positive sigma
+
+            nll_s = (1 / len(y_true_s)) * np.sum(
+                np.log(sigma_s) + abs((y_true_s - y_pred_s)) / abs(2 * sigma_s)
+            )
+
+            coverage_s = np.nan
+            interval_size_s = np.nan
+
+        # Collect station-level metrics
+        records.append({
+            'station_code': s,
+            'scaled_rmse': rmse_s,
+            'scaled_mae': mae_s,
+            'coverage': coverage_s,
+            'scaled_interval_size': interval_size_s,
+            'log_likelihood': nll_s
+        })
+
+    return pd.DataFrame(records)
+
+
+def summarize_metrics(
+    metrics: pd.DataFrame,
+    model_name: str,
+    dataset_type: str
+) -> pd.DataFrame:
+    """
+    Given a station-level metrics DataFrame, compute average (per station)
+    values and a final score.
+
+    Parameters:
+        metrics (pd.DataFrame): station-level metrics.
+        model_name (str): The name of the model.
+        dataset_type (str): The type of dataset used (e.g., "test").
+
+    Returns:
+    pd.DataFrame
+        A DataFrame containing the final model-level metrics
+        (scaled RMSE, log-likelihood, scaled MAE, coverage,
+        scaled interval size).
+    """
+    rmse_final = np.nanmean(metrics['scaled_rmse'])
+    mae_final = np.nanmean(metrics['scaled_mae'])
+    log_likelihood = np.nanmean(metrics['log_likelihood'])
+
+    if metrics['coverage'].count() == 0:
+        coverage_final = np.nan
+        interval_size_final = np.nan
+    else:
+        coverage_final = np.nanmean(metrics['coverage'])
+        interval_size_final = np.nanmean(metrics['scaled_interval_size'])
+
+    data = {
+        "model": [model_name],
+        "dataset": [dataset_type],
+        "scaled_rmse": [rmse_final],
+        "log_likelihood": [log_likelihood],
+        "scaled_mae": [mae_final],
+        "coverage": [coverage_final],
+        "scaled_interval_size": [interval_size_final],
+    }
+    return pd.DataFrame(data)
+
+
