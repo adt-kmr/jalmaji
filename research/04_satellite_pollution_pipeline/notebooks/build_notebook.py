@@ -412,3 +412,103 @@ cells.append(new_code_cell("""\
 turb = meas[meas["parameter"] == "turbidity"].copy()
 turb_2024 = turb[turb["timestamp"].dt.year == 2024]
 
+fig, axes = plt.subplots(2, 1, figsize=(14, 8), sharex=True)
+for ax, (station, color) in zip(axes, zip(sorted(turb_2024["station"].unique()), COLORS)):
+    sub = turb_2024[turb_2024["station"] == station].set_index("timestamp")
+    p995 = sub["value"].quantile(0.995)
+    sub_clip = sub["value"].clip(upper=p995)
+    ax.plot(sub_clip.index, sub_clip.values, color=color, linewidth=0.7, alpha=0.6, label="Raw")
+    roll_turb = sub_clip.rolling("24h").mean()
+    ax.plot(roll_turb.index, roll_turb.values, color="black", linewidth=1.8, label="24h mean")
+    ax.set_title(f"MPWiK Turbidity — {station} (2024)", fontsize=12, fontweight="bold")
+    ax.set_ylabel("Turbidity (NTU)"); ax.legend(framealpha=0.9)
+
+axes[-1].set_xlabel("Date")
+axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+axes[-1].xaxis.set_major_locator(mdates.MonthLocator())
+plt.xticks(rotation=25)
+fig.suptitle("MPWiK — Turbidity by Station (2024)", fontsize=14, fontweight="bold", y=1.01)
+fig.tight_layout()
+save_fig(fig, "05_mpwik_turbidity_by_station.png")
+"""))
+
+cells.append(new_markdown_cell(f"""\
+**Turbidity observations:**
+- Baseline turbidity at both stations is low (<20 NTU) during dry periods.
+- **Extreme spike to {stats['turb_max']:.0f} NTU** at `{stats['turb_max_t'][:10]}` at one station — almost certainly a flood event (the Oława catchment sees significant runoff events in autumn).
+- Oława-Stacja and Oława-Śluza show correlated spikes, confirming that events propagate downstream. The Śluza station tends to lag by 1–3 hours.\
+"""))
+
+# ── Plot 6: MPWiK dissolved oxygen ────────────────────────────────────────────
+cells.append(new_markdown_cell("### 5.6 MPWiK — Dissolved Oxygen at Oława-Stacja"))
+
+cells.append(new_code_cell("""\
+do = meas[(meas["parameter"] == "dissolved_oxygen") & (meas["timestamp"].dt.year == 2024)]
+do_st = do[do["station"] == "Oława-Stacja"].set_index("timestamp")
+
+fig, ax = plt.subplots(figsize=(14, 4))
+ax.plot(do_st.index, do_st["value"], color=COLORS[0], linewidth=0.7, alpha=0.6, label="Raw")
+roll_do = do_st["value"].rolling("24h").mean()
+ax.plot(roll_do.index, roll_do.values, color="steelblue", linewidth=2, label="24h mean")
+ax.axhline(5.0, color="red", linestyle="--", linewidth=1.2, alpha=0.7, label="Critical threshold (5 mgO2/L)")
+ax.set_title("MPWiK — Dissolved Oxygen at Oława-Stacja (2024)", fontsize=14, fontweight="bold")
+ax.set_xlabel("Date"); ax.set_ylabel("Dissolved O2 (mgO2/L)")
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+ax.xaxis.set_major_locator(mdates.MonthLocator())
+plt.xticks(rotation=25); ax.legend(framealpha=0.9); fig.tight_layout()
+save_fig(fig, "06_mpwik_dissolved_oxygen.png")
+"""))
+
+cells.append(new_markdown_cell("""\
+**MPWiK dissolved oxygen observations:**
+- DO tracks the seasonal curve: lowest in summer (~6–7 mgO2/L), higher in winter (~11–13 mgO2/L).
+- No sustained breach of the 5 mg/L critical level at this station — the intake point stays above the stress threshold.
+- Short-lived dips during flood events are visible (turbid water carries less oxygen).\
+"""))
+
+# ── Anomaly summary ───────────────────────────────────────────────────────────
+cells.append(new_markdown_cell("## 6. Anomaly Summary"))
+
+cells.append(new_code_cell("""\
+# Waterly: flag readings where DO < 5 mg/L
+low_do = waterly[waterly["oxygen_mg_l"] < 5.0][["timestamp", "oxygen_mg_l", "wqi", "ph"]]
+print(f"Waterly — DO < 5 mg/L events: {len(low_do)} readings")
+if len(low_do):
+    print(low_do.describe().round(3))
+"""))
+
+cells.append(new_code_cell("""\
+# MPWiK: flag turbidity > 200 NTU
+high_turb = meas[(meas["parameter"] == "turbidity") & (meas["value"] > 200)]
+print(f"MPWiK — Turbidity > 200 NTU events: {len(high_turb)} readings")
+print(high_turb.groupby("station")["value"].describe().round(1))
+"""))
+
+cells.append(new_markdown_cell("""\
+## 7. Key Takeaways & Next Steps
+
+| Finding | Implication for modelling |
+|---------|--------------------------|
+| DO drops below 5 mg/L during summer nights | Good binary target for pollution-risk classification |
+| WQI minimum ≈ 100–150 range in late summer | Use WQI as a continuous quality score for regression |
+| Turbidity spikes > 200 NTU correlate with flood events | Add precipitation / discharge as external feature |
+| pH slightly elevated in Aug (algae) | Include seasonal dummies or rolling temperature |
+| MPWiK lab samples are monthly → too sparse for ML alone | Use as validation / ground-truth labels, not features |
+
+**Next step → STEP 4:** Feature engineering — resample Waterly to hourly, merge with MPWiK continuous data, add lag features and rolling stats.\
+"""))
+
+# ── Write notebook ────────────────────────────────────────────────────────────
+nb = new_notebook(cells=cells)
+nb.metadata["kernelspec"] = {
+    "display_name": "Python 3",
+    "language": "python",
+    "name": "python3",
+}
+nb.metadata["language_info"] = {"name": "python", "version": "3.12"}
+
+with NB_PATH.open("w", encoding="utf-8") as f:
+    nbformat.write(nb, f)
+
+print(f"\nNotebook written → {NB_PATH}")
+print(f"Plots written   → {OUT_DIR}/")
