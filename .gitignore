@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+build/
+dist/
+
+# Trained model binaries (rebuild with: python scripts/train_water_quality.py)
+models/*.joblib
+
+# Node
+node_modules/
+web/data-runtime/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Competition submission (private: keep out of the public repository)
+submission/
+Project Submission Guidelines.pdf
+*.docx
+~$*
+
+# Caches and logs (rebuilt on start)
+**/cache/
+*.log
+npm-debug.log*
+coverage/
+.nyc_output/
+
+# EY AI & Data Challenge dataset: challenge terms, not redistributed here (see docs/DATA.md)
+data/south_africa/
