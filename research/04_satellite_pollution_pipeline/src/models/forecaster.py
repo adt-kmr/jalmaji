@@ -167,3 +167,108 @@ def run_prophet(hourly: pd.DataFrame) -> dict | None:
     return results
 
 
+# ── XGBoost ───────────────────────────────────────────────────────────────────
+
+def run_xgboost(hourly: pd.DataFrame) -> dict:
+    """Train one XGBoost model per horizon using direct multi-step approach."""
+    from xgboost import XGBRegressor
+
+    print("  [XGBoost] Building hourly feature matrix …")
+    h, feat_cols = _add_xgb_features(hourly)
+
+    results: dict = {"metrics": {}, "models": {}, "predictions": {}}
+
+    for horizon_name, horizon_h in HORIZONS.items():
+        print(f"  [XGBoost] Training {horizon_name} model (target: WQI +{horizon_h}h) …")
+
+        h[f"target_{horizon_name}"] = h["wqi"].shift(-horizon_h)
+        valid = h.dropna(subset=feat_cols + [f"target_{horizon_name}"])
+
+        X = valid[feat_cols].values
+        y = valid[f"target_{horizon_name}"].values
+
+        split = int(len(valid) * 0.8)
+        X_train, X_test = X[:split], X[split:]
+        y_train, y_test = y[:split], y[split:]
+
+        print(f"    train={split:,}, test={len(X_test):,}")
+
+        model = XGBRegressor(
+            n_estimators=400,
+            max_depth=5,
+            learning_rate=0.05,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            random_state=42,
+            n_jobs=-1,
+            verbosity=0,
+        )
+        model.fit(X_train, y_train,
+                  eval_set=[(X_test, y_test)],
+                  verbose=False)
+
+        pred = model.predict(X_test)
+        m = _metrics(y_test, pred)
+        results["metrics"][horizon_name] = m
+        results["models"][horizon_name]  = model
+
+        pred_df = valid.iloc[split:][["timestamp", "wqi"]].copy()
+        pred_df["wqi_predicted"] = pred
+        results["predictions"][horizon_name] = pred_df
+
+        print(f"  [XGBoost] {horizon_name}: MAE={m['mae']:.2f}  RMSE={m['rmse']:.2f}  MAPE={m['mape']:.2f}%")
+
+        # Drop temp target column before next iteration
+        h = h.drop(columns=[f"target_{horizon_name}"])
+
+    return results
+
+
+# ── Forecast JSON (next 30 days, daily) ──────────────────────────────────────
+
+def build_forecast_json(
+    prophet_result: dict | None,
+    xgb_result: dict,
+    hourly: pd.DataFrame,
+    winner: str,
+) -> list[dict]:
+    """Build the 30-day forecast JSON using the best available source."""
+    end_date = hourly["timestamp"].max()
+
+    if prophet_result and "future_forecast" in prophet_result:
+        ff = prophet_result["future_forecast"]
+        rmse_30d = prophet_result["metrics"].get("30d", {}).get("rmse", None)
+        rows = []
+        for _, row in ff.iterrows():
+            wqi_pred = round(float(row["yhat"]), 1)
+            rows.append({
+                "date":          row["ds"].strftime("%Y-%m-%d"),
+                "wqi_predicted": wqi_pred,
+                "wqi_lower":     round(float(row["yhat_lower"]), 1),
+                "wqi_upper":     round(float(row["yhat_upper"]), 1),
+                "risk_level":    _risk(wqi_pred),
+            })
+        return rows[:30]
+
+    # Fallback: XGBoost 30d model — single-shot prediction from last row
+    if "30d" in xgb_result["models"]:
+        h, feat_cols = _add_xgb_features(hourly)
+        model_30d = xgb_result["models"]["30d"]
+        last_features = h.dropna(subset=feat_cols).iloc[[-1]][feat_cols].values
+        rmse = xgb_result["metrics"].get("30d", {}).get("rmse", 15.0)
+        wqi_pred = float(model_30d.predict(last_features)[0])
+        rows = []
+        for i in range(30):
+            date = (end_date + pd.Timedelta(days=i + 1)).strftime("%Y-%m-%d")
+            rows.append({
+                "date":          date,
+                "wqi_predicted": round(wqi_pred, 1),
+                "wqi_lower":     round(wqi_pred - 1.5 * rmse, 1),
+                "wqi_upper":     round(wqi_pred + 1.5 * rmse, 1),
+                "risk_level":    _risk(wqi_pred),
+            })
+        return rows
+
+    return []
+
+
