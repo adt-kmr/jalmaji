@@ -70,3 +70,57 @@ export async function mountGlobe(canvas, { dark = false, onPick, onHover } = {})
     g.beginPath(); for (const line of borders.coordinates) line.forEach(([lo, la], i) => (i ? g.lineTo(X(lo), Y(la)) : g.moveTo(X(lo), Y(la)))); g.stroke();
     map.needsUpdate = true;
   }
+  const map = new THREE.CanvasTexture(tex);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const globeMat = new THREE.MeshStandardMaterial({ map, roughness: 0.85, metalness: 0.0 });
+  const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 96), globeMat);
+  earth.add(globe);
+  paint();
+
+  // atmosphere: a soft fresnel halo
+  const atm = new THREE.Mesh(new THREE.SphereGeometry(1.13, 64, 48), new THREE.ShaderMaterial({
+    side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uCol: { value: new THREE.Color(dark ? '#3fc1d6' : '#5fb8c8') } },
+    vertexShader: 'varying vec3 vN; varying vec3 vP; void main(){ vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position,1.); vP = p.xyz; gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'uniform vec3 uCol; varying vec3 vN; varying vec3 vP; void main(){ float f = pow(0.72 - dot(vN, normalize(-vP)), 3.0); gl_FragColor = vec4(uCol, 1.0) * clamp(f * 2.4, 0.0, 1.0); }',
+  }));
+  scene.add(atm);
+
+  scene.add(new THREE.AmbientLight(0xffffff, dark ? 0.75 : 1.15));
+  const sun = new THREE.DirectionalLight(0xfff1dc, dark ? 1.6 : 1.4); sun.position.set(-3, 2, 4); scene.add(sun);
+
+  // ------------------------------------------------------------ markers
+  const dotTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const layers = {};
+  function pointsLayer(name, list, color, size) {
+    if (layers[name]) earth.remove(layers[name]);
+    const geo = new THREE.BufferGeometry().setFromPoints(list.map(([la, lo]) => toVec(la, lo, 1.004)));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color, size, map: dotTex, transparent: true, depthWrite: false, sizeAttenuation: true }));
+    pts.renderOrder = 2; earth.add(pts); layers[name] = pts; return pts;
+  }
+  const rings = [];
+  function ringsLayer(list, color = '#e5484d') {
+    for (const r of rings) earth.remove(r.mesh); rings.length = 0;
+    for (const [la, lo] of list) {
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.012, 0.02, 32), new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      const p = toVec(la, lo, 1.006); m.position.copy(p); m.lookAt(p.clone().multiplyScalar(2)); earth.add(m);
+      rings.push({ mesh: m, phase: Math.random() });
+    }
+  }
+  // the beam for the place being checked
+  const beam = new THREE.Group(); beam.visible = false; earth.add(beam);
+  const beamCol = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.35, 12), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0.9 }));
+  beamCol.position.y = 0.175; beam.add(beamCol);
+  const beamRing = new THREE.Mesh(new THREE.RingGeometry(0.02, 0.028, 48), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  beamRing.rotation.x = -Math.PI / 2; beam.add(beamRing);
+  function mark(lat, lon) {
+    const p = toVec(lat, lon, 1.0); beam.position.copy(p);
+    beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().normalize()); beam.visible = true; beam.userData.t = 0;
+  }
+
+  // ------------------------------------------------------------ interaction
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let rotX = 0.15, rotY = -1.2, velX = 0, velY = 0, dragging = false, moved = 0, last = null, auto = !reduce, zoom = 4.2, zoomTo = 4.2, fly = null;
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
