@@ -124,3 +124,66 @@ export async function mountGlobe(canvas, { dark = false, onPick, onHover } = {})
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let rotX = 0.15, rotY = -1.2, velX = 0, velY = 0, dragging = false, moved = 0, last = null, auto = !reduce, zoom = 4.2, zoomTo = 4.2, fly = null;
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const hit = (e) => {
+    const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera); const h = ray.intersectObject(globe)[0]; if (!h) return null;
+    return toLatLon(earth.worldToLocal(h.point.clone()));
+  };
+  canvas.addEventListener('pointerdown', (e) => { dragging = true; moved = 0; last = [e.clientX, e.clientY]; auto = false; fly = null; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (dragging) {
+      const dx = e.clientX - last[0], dy = e.clientY - last[1]; last = [e.clientX, e.clientY]; moved += Math.abs(dx) + Math.abs(dy);
+      const k = 0.005 * (zoom / 4.2); velY = dx * k; velX = dy * k; rotY += velY; rotX = Math.max(-1.3, Math.min(1.3, rotX + velX));
+    } else if (onHover) onHover(hit(e), e);
+  });
+  canvas.addEventListener('pointerup', (e) => { dragging = false; if (moved < 6 && onPick) { const p = hit(e); if (p) onPick(p); } });
+  canvas.addEventListener('pointerleave', () => onHover && onHover(null));
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomTo = Math.max(1.9, Math.min(6, zoomTo * (1 + Math.sign(e.deltaY) * 0.12))); }, { passive: false });
+
+  function flyTo(lat, lon, z = 2.6) {
+    let ty = Math.PI / 2 - (lon + 180) * DEG; const tx = lat * DEG;
+    while (ty - rotY > Math.PI) ty -= 2 * Math.PI; while (ty - rotY < -Math.PI) ty += 2 * Math.PI;
+    fly = { fx: rotX, fy: rotY, tx, ty, t: 0 }; zoomTo = z; auto = false; velX = velY = 0;
+  }
+
+  // ------------------------------------------------------------ loop
+  let raf = 0, visible = true, prev = performance.now();
+  const size = () => { const r = canvas.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); };
+  const frame = (now) => {
+    const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+    if (fly) { fly.t = Math.min(1, fly.t + dt / 1.6); const k = 1 - Math.pow(1 - fly.t, 3); rotX = fly.fx + (fly.tx - fly.fx) * k; rotY = fly.fy + (fly.ty - fly.fy) * k; if (fly.t >= 1) fly = null; }
+    else if (!dragging) { rotY += velY; rotX = Math.max(-1.3, Math.min(1.3, rotX + velX)); velX *= 0.92; velY *= 0.92; if (auto) rotY += dt * 0.08; }
+    earth.rotation.set(rotX, rotY, 0, 'XYZ');
+    zoom += (zoomTo - zoom) * 0.08; camera.position.z = zoom;
+    const t = now / 1000;
+    for (const r of rings) { const k = (t * 0.6 + r.phase) % 1; r.mesh.scale.setScalar(1 + k * 2.4); r.mesh.material.opacity = 0.9 * (1 - k); }
+    if (beam.visible) { beam.userData.t += dt; const k = (t * 0.8) % 1; beamRing.scale.setScalar(1 + k * 3); beamRing.material.opacity = 1 - k; beamCol.scale.y = Math.min(1, beam.userData.t * 2); }
+    renderer.render(scene, camera);
+    raf = visible && !document.hidden ? requestAnimationFrame(frame) : 0;
+  };
+  const play = () => { if (!raf) { prev = performance.now(); raf = requestAnimationFrame(frame); } };
+  new ResizeObserver(size).observe(canvas); size();
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) play(); }).observe(canvas);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) play(); });
+  play();
+
+  function countryAt(lat, lon) {
+    for (const c of countries) {
+      if (!c.geometry) continue;
+      const polys = c.geometry.type === 'Polygon' ? [c.geometry.coordinates] : c.geometry.coordinates;
+      for (const p of polys) if (inRing(lon, lat, p[0])) return { id: c.id, name: c.properties.name, access: access[c.id] || null };
+    }
+    return null;
+  }
+
+  return {
+    setAccess(byNumericId) { access = byNumericId || {}; paint(); },
+    setDark(d) { isDark = d; atm.material.uniforms.uCol.value.set(d ? '#3fc1d6' : '#5fb8c8'); paint(); },
+    setTraining(list) { pointsLayer('train', list, '#ffc24a', 0.035); },
+    setPilot(list) { pointsLayer('pilot', list, '#7fe3ef', 0.045); },
+    setFloods(list) { ringsLayer(list); },
+    toggle(name, on) { if (name === 'floods') rings.forEach((r) => (r.mesh.visible = on)); else if (layers[name]) layers[name].visible = on; },
+    flyTo, mark, countryAt,
+    spin(on) { auto = on && !reduce; },
+  };
+}
