@@ -80,3 +80,61 @@ function check(lat, lon, name = null) {
   stage('sense');
   announce(t('Checking {p}…', { p: current.name }));
   waterPoints(lat, lon);
+  const u = `/api/live/stream?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&src=${$('#src').value}&name=${encodeURIComponent(current.name)}`;
+  stream = new EventSource(u);
+  stream.addEventListener('source', (e) => source(JSON.parse(e.data)));
+  stream.addEventListener('stage', (e) => { const d = JSON.parse(e.data); stage(d.stage); if (d.stage === 'verify' && d.chemistry) predict(d.chemistry); });
+  stream.addEventListener('result', (e) => { stream.close(); result(JSON.parse(e.data)); });
+  stream.addEventListener('failure', (e) => { stream.close(); $('#err').textContent = JSON.parse(e.data).error; });
+  stream.onerror = () => { if (stream.readyState === EventSource.CLOSED) return; stream.close(); if (!lastResult || lastResult.lat !== lat) $('#err').textContent = t('Connection lost. Try again.'); };
+  if (innerWidth < 900) pipe.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+}
+function stage(s) {
+  const order = ['sense', 'predict', 'verify', 'act'], i = order.indexOf(s);
+  $$('#pipe .st').forEach((el) => { const j = order.indexOf(el.dataset.st); el.classList.toggle('done', j < i); el.classList.toggle('on', j === i); });
+}
+function source(d) {
+  let li = $(`#srcs [data-id="${d.id}"]`);
+  if (!li) { li = document.createElement('li'); li.dataset.id = d.id; li.innerHTML = `<i></i><span>${esc(t(d.label))}</span><b></b>`; $('#srcs').append(li); if (!calm) animate(li, { opacity: [0, 1], translateX: [-10, 0], duration: 350, ease: 'outExpo' }); }
+  if (d.state === 'done') { li.className = d.ok ? 'ok' : 'bad'; $('b', li).textContent = d.ok ? `${num(d.ms)} ms` : t('unavailable'); }
+  else li.className = 'wait';
+}
+const PL = () => ({ alkalinity_mg_l: [t('Alkalinity'), 'mg/L'], conductivity_us_cm: [t('Conductivity'), 'µS/cm'], phosphorus_ug_l: [t('Phosphorus'), 'µg/L'] });
+function predict(c) {
+  const cr = c.credibility;
+  $('#predict').innerHTML = `<div class="xp-chem">${Object.entries(PL()).map(([k, [l, u]]) => `<div><b data-v="${c[k]}">0</b><span>${esc(l)} <em>${u}</em></span></div>`).join('')}</div>
+    <div class="xp-meter" title="${esc(t('Share of the model’s attention on live, in-range inputs'))}"><span>${t('Model support')}</span><i><u style="width:${Math.round(cr.support * 100)}%"></u></i><b>${Math.round(cr.support * 100)}%</b></div>`;
+  $$('#predict [data-v]').forEach((el) => { const o = { v: 0 }, end = +el.dataset.v;
+    if (calm) { el.textContent = num(end, 1); return; }
+    animate(o, { v: end, duration: 1200, ease: 'outExpo', onUpdate: () => { el.textContent = num(o.v, 1); } }); });
+}
+async function waterPoints(lat, lon) {
+  const box = $('#verify');
+  box.innerHTML = `<p class="hint">${t('Looking for mapped water points nearby (OpenStreetMap)…')}</p>`;
+  try {
+    const w = await api(`/api/live/waterpoints?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&r=3000`);
+    if (current?.lat !== lat) return;
+    box.dataset.osm = JSON.stringify(w.slice(0, 5));
+    box.dataset.n = w.length;
+  } catch { box.dataset.osm = ''; box.dataset.n = '-1'; }
+  if (lastResult?.lat === lat) drawVerify(lastResult);
+}
+const KIND = () => ({ drinking_water: t('drinking-water point'), water_well: t('well'), spring: t('spring'), water_tap: t('tap'), water_point: t('water point') });
+function drawVerify(r) {
+  const box = $('#verify'), n = +(box.dataset.n ?? -2), osm = box.dataset.osm ? JSON.parse(box.dataset.osm) : [];
+  const ft = r.signals.field_test;
+  box.innerHTML = `${ft ? `<p>${t('Community field test')}: ${day(ft.date)} · WQI ${num(ft.wqi?.score, 0)}</p>` : `<p>${t('No community field test here yet. A test with a strip kit outranks every model.')} <a href="/field">${t('Open the Field Kit')}</a></p>`}
+    <p class="hint">${n === -2 ? t('Looking for mapped water points nearby (OpenStreetMap)…') : n < 0 ? t('OpenStreetMap did not answer.') : t('{n} mapped water points within 3 km (OpenStreetMap).', { n: num(n) })}</p>
+    ${osm.length ? `<ul class="xp-osm">${osm.map((p) => `<li>${esc(p.name || KIND()[p.kind] || p.kind)} <span>${num(p.km, 2)} km</span></li>`).join('')}</ul>` : ''}`;
+}
+
+// ------------------------------------------------------------------ the verdict
+const COL = { safe: '#2d8a5f', caution: '#d9a400', boil: '#e07b1a', unsafe: '#c0392b' };
+function spark(fc) {
+  if (!fc.length) return '';
+  const W = 300, H = 70, X = (i) => 4 + (i / (fc.length - 1)) * (W - 8), Y = (v) => 6 + (1 - v / 100) * (H - 12);
+  const band = `M${fc.map((f, i) => `${X(i)} ${Y(f.p90)}`).join(' L')} L${fc.map((f, i) => [i, f]).reverse().map(([i, f]) => `${X(i)} ${Y(f.p10)}`).join(' L')}Z`;
+  return `<svg class="xp-spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('16-day outlook'))}"><path d="${band}" class="b"/><path d="M${fc.map((f, i) => `${X(i)} ${Y(f.p50)}`).join(' L')}" class="m"/>
+    <line x1="4" x2="${W - 4}" y1="${Y(58)}" y2="${Y(58)}" class="g"/><line x1="4" x2="${W - 4}" y1="${Y(40)}" y2="${Y(40)}" class="g"/></svg>
+    <p class="hint">${t('16-day outlook from 31 rain-forecast runs: line = most likely, band = range.')}</p>`;
+}
