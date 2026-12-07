@@ -74,3 +74,82 @@ function key(k) {
   if (!expect || busy) return;
   if (speaking && 'speechSynthesis' in window) speechSynthesis.cancel();   // barge-in, as on a real line
   buf += k; $('#entry').textContent = buf;
+  const instant = expect.finishOn && buf.length === 1 && (k === '0' || k === '7');
+  if (k === expect.finishOn || (!expect.finishOn && buf.length >= expect.digits) || instant) send(buf);
+}
+async function send(digits, text = null) {
+  busy = true;
+  let stopHold = null;
+  const isLocation = digits && digits.replace('#', '') === '0' && expect?.finishOn;
+  if (isLocation && !loc && navigator.geolocation) {
+    loc = await new Promise((r) => navigator.geolocation.getCurrentPosition((p) => r({ lat: p.coords.latitude, lon: p.coords.longitude }), () => r(null), { timeout: 8000 }));
+  }
+  if (isLocation || text) stopHold = holdBeeps();
+  try {
+    const r = await api('/api/ivr', { method: 'POST', body: { session, digits: text ? undefined : digits, text: text || undefined, ...(loc || {}) } });
+    stopHold?.(); buf = ''; $('#entry').textContent = '';
+    await handle(r);
+  } catch (e) { stopHold?.(); busy = false; $('#caption').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+async function handle(r) {
+  session = r.session; expect = null; busy = false;
+  if (r.sms) setTimeout(() => showSms(r.sms), 600);
+  if (r.report) $('#entry').textContent = `${t('Report sent')} · ${r.report.ref}`;
+  await speak(r.say, r.lang);
+  if (r.end) { setTimeout(hangup, 800); return; }
+  expect = r.expect;
+  $('#mic').disabled = !(expect?.speech && SR);
+}
+function showSms(text) {
+  const box = $('#sms'); box.hidden = false; $('span', box).textContent = text;
+  tone([1318], 90, 0.06); tone([1568], 120, 0.06, 0.12);
+  box.classList.remove('in'); void box.offsetWidth; box.classList.add('in');
+  setTimeout(() => box.classList.remove('in'), 9000);
+}
+async function call() {
+  if (inCall) { hangup(); return; }
+  ctx().resume?.();
+  inCall = true; session = null; buf = ''; $('#entry').textContent = ''; $('#phone').classList.add('live');
+  $('#call').setAttribute('aria-label', t('Hang up')); $('#ctime').textContent = t('Calling…'); $('#caption').innerHTML = '';
+  await ringback();
+  if (!inCall) return;
+  started = Date.now(); clearInterval(timer);
+  timer = setInterval(() => { const s = Math.floor((Date.now() - started) / 1000); $('#ctime').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }, 500);
+  try { await handle(await api('/api/ivr', { method: 'POST', body: { ...(loc || {}) } })); } catch (e) { $('#caption').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+function hangup() {
+  inCall = false; expect = null; session = null; busy = false; clearInterval(timer);
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  tone([480, 620], 250, 0.05); $('#phone').classList.remove('live'); $('#mic').disabled = true;
+  $('#call').setAttribute('aria-label', t('Call JalMaji')); $('#ctime').textContent = t('Call ended');
+}
+
+// speech input: say a town or a water point
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+$('#mic').onclick = () => {
+  if (!SR || !expect?.speech) return;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  const rec = new SR(); rec.lang = LANG === 'fr' ? 'fr-FR' : 'en-GB'; rec.maxAlternatives = 1;
+  $('#mic').classList.add('rec'); $('#entry').textContent = t('Listening…');
+  rec.onresult = (e) => { const said = e.results[0][0].transcript; $('#entry').textContent = `“${said}”`; send(null, said); };
+  rec.onend = () => $('#mic').classList.remove('rec');
+  rec.onerror = () => { $('#entry').textContent = t('Did not catch that. Type a code instead.'); };
+  rec.start();
+};
+$('#mute').onclick = () => { muted = !muted; $('#mute').setAttribute('aria-pressed', String(muted)); if (muted && 'speechSynthesis' in window) speechSynthesis.cancel(); };
+$('#call').onclick = call;
+
+async function codes() {
+  try {
+    const c = await api('/api/ivr/codes');
+    $('#codes').innerHTML = c.map((x) => `<button type="button" class="cl-code" data-code="${x.keypad}"><b>${x.keypad}</b><span>${esc(x.city)} · ${esc(x.id)}</span></button>`).join('');
+    $$('[data-code]').forEach((b) => (b.onclick = () => { if (!inCall || !expect?.finishOn) { $('#caption').innerHTML = `<p>${esc(t('Call first, choose a language, then tap a code.'))}</p>`; return; }
+      [...b.dataset.code, '#'].forEach((k, i) => setTimeout(() => key(k), i * 170)); }));
+  } catch { /* */ }
+}
+$('#hook').textContent = `POST ${location.origin}/api/ivr/voice`;
+const tick = () => { const d = new Date(); $('#clock').textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+tick(); setInterval(tick, 20000);
+pad(); wave(); codes();
+onLang(() => { if (!inCall) $('#ctime').textContent = t('Tap the green button to call'); });
+if ('speechSynthesis' in window) speechSynthesis.getVoices();
