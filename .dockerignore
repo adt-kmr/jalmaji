@@ -1,0 +1,13 @@
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.ipynb_checkpoints
+.git
+.venv
+web/data-runtime
+models/*.joblib
+research
+
+# Competition submission (private)
+submission/
+Project Submission Guidelines.pdf
