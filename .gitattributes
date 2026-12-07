@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.ipynb linguist-documentation
+research/** linguist-documentation
+*.csv -diff
