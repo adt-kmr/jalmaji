@@ -298,3 +298,41 @@ function tick(dtReal) {
   }
   for (const d of drones.values()) scene.setDrone(d.id, { lat: d.lat, lon: d.lon, alt: d.alt, heading: d.heading, winch: d.winch, scanning: d.scanning, flying: d.alt > 0.5, carrying: d.carrying });
 }
+function progress(m) {
+  const w = drones.get(m.drones?.sampler); if (!w || m.state !== 'launched') { if (m.state === 'done') m.pct = 100; return; }
+  const ph = w.phase, frac = (a, b) => Math.max(0, Math.min(1, 1 - kmBetween(w, b) / Math.max(0.1, kmBetween(a, b))));
+  m.pct = { preflight: 3, takeoff: 6, holding: 40, descending: 42, winch: 47, sampling: 50, climbing: 62, landing: 95, charging: 99, parked: 99 }[ph] ?? m.pct;
+  if (ph === 'outbound') m.pct = 6 + 34 * frac(w.home, m.site); if (ph === 'return') m.pct = 62 + 32 * frac(m.site, w.home);
+  if (ph === 'sampling') { const L = w.legs[0]; m.pct = 50 + 10 * (L.t / L.dur); }
+}
+
+// ---------------------------------------------------------------- rendering: fleet, detail, missions
+let fleetKey = '';
+function renderFleet() {
+  const key = `${[...hubs.keys()].join()}|${drones.size}|${LANG}`;
+  if (key !== fleetKey) {
+    fleetKey = key;
+    $('#fleet').innerHTML = [...hubs.values()].map((h) => {
+      const ds = [...drones.values()].filter((d) => d.hub === h.id), w = plan.weather?.[h.id];
+      const wtxt = !w ? (h.forward ? `<em class="caution">${LANG === 'fr' ? 'AVANCÉE' : 'FORWARD'}</em>` : '') : !w.go ? `<em class="nofly">${LANG === 'fr' ? 'VOL INTERDIT' : 'NO-FLY'}</em>` : `<em class="${w.caution ? 'caution' : ''}">${Math.round(w.gust_ms ?? 0)} m/s · ${w.visibility_m != null ? Math.round(w.visibility_m / 1000) + ' km' : '–'}</em>`;
+      return `<div class="hubg"><h4>${esc(h.name)}${wtxt}</h4>${ds.map((d) => `<button type="button" class="dr" data-drone="${d.id}"><i class="dot t-${d.type}"></i><b>${d.id}</b><span class="ph"></span><span class="bt"><i></i></span></button>`).join('')}</div>`;
+    }).join('');
+  }
+  for (const d of drones.values()) {
+    const row = $(`#fleet [data-drone="${d.id}"]`); if (!row) continue;
+    row.classList.toggle('sel', sel?.id === d.id);
+    const ph = row.children[2], txt = tx(PH[d.phase] || d.phase); if (ph.textContent !== txt) ph.textContent = txt; ph.classList.toggle('air', d.alt > 0.5);
+    const bar = row.children[3].firstChild; bar.style.width = `${d.battery.toFixed(0)}%`; bar.style.background = d.battery < 25 ? '#ff6b6b' : d.battery < 50 ? '#ffd27a' : '#6ee7a0';
+  }
+  const air = [...drones.values()].filter((d) => d.alt > 0.5).length;
+  $('#fleet-sum').textContent = LANG === 'fr' ? `${drones.size} drones · ${air} en vol` : `${drones.size} drones · ${air} flying`;
+}
+const sensor = (k, v, unit, cls = '') => `<div class="${cls}"><b>${v}</b><span>${esc(k)}${unit ? ` · ${unit}` : ''}</span></div>`;
+function liveReading(m) {
+  // the probe settles over the dip: values converge on the final reading
+  const r = m.result?.readings; if (!r) return null;
+  const w = drones.get(m.drones.sampler), L = w?.legs[0];
+  const settle = m.analysed || !L || L.ph !== 'sampling' ? 1 : Math.min(1, 0.25 + L.t / L.dur);
+  const j = (v, amp) => +(v + (1 - settle) * amp * Math.sin(simMs / 3000 + v)).toFixed(1);
+  return { ph: j(r.ph, 0.4), turbidity_ntu: j(r.turbidity_ntu, r.turbidity_ntu * 0.4), conductivity_us_cm: Math.round(j(r.conductivity_us_cm, r.conductivity_us_cm * 0.15)), water_temp_c: j(r.water_temp_c, 0.8), dissolved_oxygen_mg_l: j(r.dissolved_oxygen_mg_l, 0.8), settle };
+}
