@@ -267,3 +267,138 @@ def _load_all_rivers(now_iso: str) -> list[dict]:
     return features
 
 
+# ── GeoJSON validation ────────────────────────────────────────────────────────
+
+def _validate(fc: dict) -> None:
+    assert fc.get("type") == "FeatureCollection", "type must be FeatureCollection"
+    assert isinstance(fc.get("features"), list), "features must be a list"
+    for i, feat in enumerate(fc["features"]):
+        assert feat.get("type") == "Feature", f"feature {i}: type must be Feature"
+        geom = feat.get("geometry", {})
+        assert geom.get("type") == "Point", f"feature {i}: geometry type must be Point"
+        coords = geom.get("coordinates", [])
+        assert len(coords) == 2, f"feature {i}: coordinates must have 2 elements"
+        lon, lat = coords
+        assert -180 <= lon <= 180, f"feature {i}: lon {lon} out of range"
+        assert -90  <= lat <= 90,  f"feature {i}: lat {lat} out of range"
+    print(f"  Validation passed ({len(fc['features'])} features)")
+
+
+# ── Summary JSON ──────────────────────────────────────────────────────────────
+
+def _build_summary(features: list[dict]) -> dict:
+    risk_counts: dict[str, int] = {"clean": 0, "moderate": 0, "high": 0, "critical": 0}
+    wqi_by_country: dict[str, list[float]] = {}
+
+    for feat in features:
+        props = feat["properties"]
+        risk  = props["risk_level"]
+        risk_counts[risk] = risk_counts.get(risk, 0) + 1
+        country = props["country"]
+        wqi_by_country.setdefault(country, []).append(props["wqi_current"])
+
+    avg_wqi_by_country = {
+        country: round(sum(vals) / len(vals), 1)
+        for country, vals in sorted(wqi_by_country.items())
+    }
+
+    return {
+        "total_cities":       len(features),
+        "risk_counts":        risk_counts,
+        "avg_wqi_by_country": avg_wqi_by_country,
+    }
+
+
+# ── Main ──────────────────────────────────────────────────────────────────────
+
+def _slug(s: str) -> str:
+    """Slugify for water_body_id (handles ASCII-range Polish chars)."""
+    replacements = {
+        "ą": "a", "ę": "e", "ó": "o", "ś": "s", "ł": "l",
+        "ż": "z", "ź": "z", "ć": "c", "ń": "n",
+    }
+    s = s.lower().replace(" ", "_")
+    for src, dst in replacements.items():
+        s = s.replace(src, dst)
+    return s
+
+
+# Patch the module-level _water_body_id to use the correct slug function
+def _water_body_id(city: str, water_body: str) -> str:
+    return f"{_slug(city)}_{_slug(water_body)}_001"
+
+
+def main() -> None:
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    print(f"JalMaji research GeoJSON builder  [{now_iso}]")
+
+    wroclaw_feature  = _load_wroclaw(now_iso)
+    european_features = _load_all_rivers(now_iso)
+
+    all_features = [wroclaw_feature] + european_features
+
+    metadata = {
+        "generated_at": now_iso,
+        "source":       "JalMaji research data-science pipeline",
+        "version":      "1.0",
+    }
+    feature_collection = {
+        "type":     "FeatureCollection",
+        "metadata": metadata,
+        "features": all_features,
+    }
+
+    print("\n  Validating GeoJSON …")
+    _validate(feature_collection)
+
+    # Save full FeatureCollection
+    with OUT_EUROPE.open("w", encoding="utf-8") as f:
+        json.dump(feature_collection, f, indent=2, ensure_ascii=False)
+    print(f"\n  Saved → {OUT_EUROPE}")
+
+    # Save Wrocław-only
+    wroclaw_fc = {
+        "type": "FeatureCollection",
+        "metadata": metadata,
+        "features": [wroclaw_feature],
+    }
+    with OUT_WROCLAW.open("w", encoding="utf-8") as f:
+        json.dump(wroclaw_fc, f, indent=2, ensure_ascii=False)
+    print(f"  Saved → {OUT_WROCLAW}")
+
+    # Save summary
+    summary = _build_summary(all_features)
+    with OUT_SUMMARY.open("w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=2, ensure_ascii=False)
+    print(f"  Saved → {OUT_SUMMARY}")
+
+    # ── Print summary ─────────────────────────────────────────────────────────
+    print(f"\n── Summary ──────────────────────────────────────────────────────────")
+    print(f"  Total features : {len(all_features)}")
+    print(f"  Risk counts    : {summary['risk_counts']}")
+
+    high_risk = [
+        f['properties']['name']
+        for f in all_features
+        if f['properties']['risk_level'] in ('critical', 'high')
+    ]
+    if high_risk:
+        print(f"  High/Critical  : {high_risk}")
+    else:
+        print("  No high/critical rivers")
+
+    # Pretty-print first feature as example
+    print("\n── First feature (Wrocław) ──────────────────────────────────────────")
+    print(json.dumps(wroclaw_feature, indent=2, ensure_ascii=False))
+
+    # ── Frontend team note ────────────────────────────────────────────────────
+    print("\n── Frontend integration note ────────────────────────────────────────")
+    print(f"  File    : data/outputs/pipeline_europe.geojson")
+    print(f"  Usage   : Drop directly into MapLibre as a GeoJSON source")
+    print(f"  Colors  : Use risk_color for circle-color paint property")
+    print(f"  Note    : All properties are pre-computed; no client-side math needed")
+    print(f"  Sources : data_source='real' (Odra/Wrocław) | data_source='synthetic' (all other rivers)")
+
+
+if __name__ == "__main__":
+    main()
