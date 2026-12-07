@@ -424,3 +424,37 @@ function showReport() {
   const ms = [...missions.values()], done = ms.filter((m) => m.analysed), ds = [...drones.values()];
   const kmT = ds.reduce((s, d) => s + d.km, 0), hrs = ds.reduce((s, d) => s + d.air, 0) / 3600, kwh = ds.reduce((s, d) => s + d.wh, 0) / 1000;
   const cost = kwh * 0.2 + hrs * 9 + done.length * 6;
+  const people = done.reduce((s, m) => s + (m.site.population || 0), 0);
+  const ttv = done.map((m) => (m.t_verdict - m.t_launch) / 60e3).sort((a, b) => a - b), med = ttv.length ? ttv[Math.floor(ttv.length / 2)] : null;
+  const cmp = done.filter((m) => m.result.agreement.agrees != null), agree = cmp.filter((m) => m.result.agreement.agrees).length;
+  const pos = done.filter((m) => m.result.readings.ecoli_cfu_100ml > 0).length;
+  const fr = LANG === 'fr', fmt = (n, d = 0) => (+n).toLocaleString(fr ? 'fr-FR' : 'en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
+  const rows = done.map((m) => { const r = m.result; return `<tr><td>${esc(shortName(m.site.name))}<br><small>${esc(m.site.city)}</small></td><td class="n">${Math.round(r.before.score)} · ${esc(levelName(r.before.level))}</td>
+    <td class="n">${r.field.wqi ?? '–'}</td><td class="n">${r.readings.ecoli_cfu_100ml}</td><td class="n"><b>${Math.round(r.after.score)} · ${esc(levelName(r.after.level))}</b></td>
+    <td class="n">${r.agreement.diff_pct == null ? '–' : (r.agreement.agrees ? '✓ ' : '≠ ') + (r.agreement.diff_pct > 0 ? '+' : '') + r.agreement.diff_pct + '%'}</td><td>${esc(r.response.needs_approval ? (fr ? 'avis + livraison + labo' : 'advisory + delivery + lab') : (fr ? 'enregistré' : 'recorded'))}</td></tr>`; }).join('');
+  const grounded = ms.filter((m) => ['hold', 'out_of_range'].includes(m.state)).map((m) => `<li>${esc(shortName(m.site.name))}: ${esc(tx(m.hold))}</li>`).join('');
+  const t0 = Math.min(...done.map((m) => m.t_launch)), t1 = Math.max(...done.map((m) => m.t_verdict));
+  const goN = ms.filter((m) => m.status === 'go' || m.state === 'done').length, heldN = ms.length - goN;
+  $('#report-in').innerHTML = `<p class="eyebrow">${fr ? 'Rapport de sortie · simulation' : 'Sortie report · simulation'}</p><h2 id="rep-t">${fr ? `${done.length} points d'eau vérifiés par drone` : `${done.length} water points checked by drone`}</h2>
+    <p class="rep-note">${hhmm(t0)}–${hhmm(t1)} ${fr ? '(heure simulée)' : '(simulated clock)'} · ${fr ? 'données en direct du' : 'live data as of'} ${esc((plan.data_as_of || '').slice(0, 16).replace('T', ' '))} UTC</p>
+    <div class="rep-kpis"><div><b>${fmt(people)}</b><span>${fr ? 'personnes couvertes' : 'people covered'}</span></div><div><b>${med != null ? fmt(med) + ' min' : '–'}</b><span>${fr ? 'du décollage au verdict (médiane)' : 'take-off to verdict (median)'}</span></div>
+      <div><b>${fmt(kmT)} km</b><span>${fmt(hrs, 1)} ${fr ? 'h de vol' : 'flight hours'} · ${fmt(kwh, 1)} kWh</span></div><div><b>$${fmt(cost)}</b><span>${fr ? 'coût estimé de la sortie' : 'estimated sortie cost'}</span></div></div>
+    <div class="rep-pipe"><div><b>1 · ${tx(AG.watch.name)}</b>${fr ? `${sites.length} points classés` : `${sites.length} points ranked`}</div><div><b>2 · ${tx(AG.planner.name)}</b>${fr ? `${goN} vols, ${heldN} au sol` : `${goN} flights, ${heldN} grounded`}</div>
+      <div><b>3 · ${tx(AG.fleet.name)}</b>${ds.filter((d) => d.km > 0).length} drones · ${fmt(kmT)} km</div><div><b>4 · ${tx(AG.analyst.name)}</b>${fr ? `${done.length} prélèvements, ${pos} E. coli +` : `${done.length} dips, ${pos} E. coli positive`}${cmp.length ? `, ${agree}/${cmp.length} ${fr ? 'concordants avec le satellite' : 'agree with satellite'}` : ''}</div>
+      <div><b>5 · ${tx(AG.response.name)}</b>${fr ? `${stats.advisories} avis, ${stats.deliveries} livraisons` : `${stats.advisories} advisories, ${stats.deliveries} deliveries`}</div></div>
+    <table class="rep-t"><thead><tr><th>${fr ? "Point d'eau" : 'Water point'}</th><th>${fr ? 'Avant' : 'Before'}</th><th>${fr ? 'IQE drone' : 'Drone WQI'}</th><th>E. coli</th><th>${fr ? 'Après' : 'After'}</th><th>${fr ? 'Conductivité : satellite vs drone' : 'Conductivity: satellite vs drone'}</th><th>${fr ? 'Action' : 'Action'}</th></tr></thead><tbody>${rows}</tbody></table>
+    ${grounded ? `<p class="rep-note" style="margin-top:.8rem"><b>${fr ? 'Non volés' : 'Not flown'}</b></p><ul class="rep-note">${grounded}</ul>` : ''}
+    <p class="rep-note">${fr ? "Estimation de planification : électricité 0,20 $/kWh, usure 9 $ par heure de vol (cellule de 15 000 $ sur 1 700 h), 6 $ de réactifs par prélèvement. Simulation : aucun drone n'a volé et aucun message n'a été envoyé. Ici les mesures sont générées autour des estimations du modèle, donc leur concordance ne prouve rien ; avec du matériel, cette colonne servira à vérifier et réentraîner le modèle. Les lectures sont générées à partir des données en direct de chaque site plus le bruit d'un capteur réel ; seule une analyse de laboratoire confirme." : 'Planning estimate: electricity $0.20/kWh, wear $9 per flight hour (a $15,000 airframe over 1,700 h), $6 of reagents per dip. Simulation: no drone flew and no message was sent. Here the readings are generated around the model’s own estimates, so agreement proves nothing; with hardware, this column is how the model gets checked and retrained. Readings are generated from each site’s live data plus realistic sensor noise; only a lab test confirms.'}</p>
+    <div class="row"><button type="button" class="btn ghost" id="rep-dl">${fr ? 'Télécharger (JSON)' : 'Download (JSON)'}</button><button type="button" class="btn" id="rep-close">${fr ? 'Fermer' : 'Close'}</button></div>`;
+  $('#report').hidden = false; $('#rep-close').focus();
+  $('#rep-close').onclick = () => { $('#report').hidden = true; };
+  $('#rep-dl').onclick = () => {
+    const data = { simulated: true, data_as_of: plan.data_as_of, missions: ms.map((m) => ({ id: m.id, site: m.site, state: m.state, hold: m.hold, priority: m.priority, drones: m.drones, result: m.result || null })), totals: { km: kmT, flight_hours: hrs, kwh, cost_usd: cost, people } };
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `jalmaji-sortie-${new Date(simMs).toISOString().slice(0, 16).replace(':', '')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  $('#launch').textContent = fr ? 'Rapport' : 'Report'; $('#launch').disabled = false;
+}
+
+// ---------------------------------------------------------------- boot
+function addDroneState(d, hub, k, n, legs = []) {
+  const ang = (k / Math.max(1, n)) * Math.PI * 2, home = { lat: hub.lat + 0.055 * Math.sin(ang), lon: hub.lon + (0.055 * Math.cos(ang)) / Math.cos(hub.lat * rad) };
