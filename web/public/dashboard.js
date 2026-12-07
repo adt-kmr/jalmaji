@@ -142,3 +142,53 @@ function drawDetail() {
   } else if (tab === 'sources') body = sourcesBox(d);
   else body = allocation(d);
 
+  box.innerHTML = `<p class="eyebrow">${esc(d.id)} · ${esc(t(d.region))}</p><h2 style="margin-top:0">${esc(d.name)}</h2>
+    <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${esc(l)}</button>`).join('')}</div><div>${body}</div>`;
+  $$('[data-tab]', box).forEach((b) => (b.onclick = () => { tab = b.dataset.tab; drawDetail(); }));
+  const r = $('#flow', box); if (r) r.oninput = () => { flowOverride = +r.value; drawDetail(); $('#flow')?.focus(); };
+}
+async function select(id) {
+  selected = id; flowOverride = null;
+  drawMap(); drawTable();
+  try { detail = cache.get(id) || await api(`/api/sites/${encodeURIComponent(id)}`); cache.set(id, detail); } catch (e) { $('#detail').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  if (selected === id) drawDetail();
+  history.replaceState(null, '', `#${id}`);
+}
+
+// ---------------------------------------------------------------- alerts + feed
+function sms(a) {
+  const head = LANG === 'fr' ? { boil: 'FAITES BOUILLIR', unsafe: 'NE PAS BOIRE', caution: 'PRUDENCE', safe: 'OK' } : { boil: 'BOIL WATER', unsafe: 'DO NOT DRINK', caution: 'CAUTION', safe: 'OK' };
+  const why = a.drivers[0] ? (LANG === 'fr' ? a.drivers[0].fr : a.drivers[0].en) : '';
+  const msg = `JalMaji ${a.site_id} ${a.city}: ${head[a.level]}. ${LANG === 'fr' ? 'Cause' : 'Why'}: ${why}. ${LANG === 'fr' ? 'Bouillir 1 min ou chlorer. Diarrhée = centre de santé.' : 'Boil 1 min or chlorinate. Diarrhoea = see a clinic.'}`;
+  return msg.length > 160 ? msg.slice(0, 157) + '…' : msg;
+}
+function drawAlerts() {
+  const box = $('#alerts');
+  if (!alerts.length) { box.innerHTML = `<p class="empty">${t('No active alerts.')}</p>`; return; }
+  box.innerHTML = alerts.map((a, i) => `<div class="alert-item">${levelBadge(a.level)}<b><a href="#${esc(a.site_id)}" data-go="${esc(a.site_id)}">${esc(a.city)}</a> · ${esc(a.site)}${a.anomaly ? ` <span class="badge b-bad">${t('anomaly')}</span>` : ''}</b>
+    <p>${esc(a.drivers.map((x) => x[LANG]).join(' · '))}</p><p><button class="btn sm" data-sms="${i}">${t('Preview SMS')}</button></p><p id="sms-${i}" hidden></p></div>`).join('');
+  $$('[data-go]', box).forEach((l) => (l.onclick = (e) => { e.preventDefault(); select(l.dataset.go); $('#detail').scrollIntoView({ behavior: 'smooth' }); }));
+  $$('[data-sms]', box).forEach((b) => (b.onclick = () => { const p = $(`#sms-${b.dataset.sms}`); const m = sms(alerts[+b.dataset.sms]); p.hidden = !p.hidden; p.innerHTML = `<span class="sms">${esc(m)}</span><br><span class="hint">${m.length}/160 ${t('characters')}</span>`; }));
+}
+async function drawFeed() {
+  const box = $('#feed');
+  let r = [], c = [];
+  try { [r, c] = await Promise.all([api('/api/field-readings'), api('/api/community-reports')]); } catch { /* offline */ }
+  const KIND = { smell: t('Bad smell'), colour: t('Strange colour'), illness: t('People are sick'), broken: t('Broken pump / tap'), dry: t('Source is dry'), other: t('Other') };
+  const items = [
+    ...r.map((x) => ({ at: x.created_at, html: `${levelBadge(x.assessment.level)} <b>${esc(x.site_id)}</b> · ${t('field test')} · WQI ${num(x.assessment.wqi.score, 0)}` })),
+    ...c.map((x) => ({ at: x.created_at, html: `<span class="badge b-warn">${t('report')}</span> <b>${esc(x.site_id)}</b> · ${esc(KIND[x.kind] || x.kind)}${x.note ? ` — ${esc(x.note)}` : ''}` })),
+  ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12);
+  box.innerHTML = items.length ? `<ul class="plain" style="list-style:none;padding:0;margin:0">${items.map((i) => `<li style="padding:.45rem 0;border-bottom:1px solid var(--line2)">${i.html}<br><span class="hint">${day(i.at)}</span></li>`).join('')}</ul>`
+    : `<p class="empty">${t('Nothing yet. Submissions from the Field Kit and Community Alerts pages appear here.')}</p>`;
+}
+
+async function load() {
+  try { [sites, summary] = await Promise.all([api('/api/sites'), api('/api/summary')]); alerts = await api(`/api/alerts?lang=${LANG}`); } catch (e) { $('#detail').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  drawHead(); drawMap(); drawTable(); drawAlerts(); drawFeed();
+  const want = location.hash.slice(1).toUpperCase();
+  select(sites.find((s) => s.id === want)?.id || [...sites].sort((a, b) => a.score - b.score)[0]?.id);
+}
+$('#filter').onchange = drawTable;
+onLang(() => { drawHead(); drawMap(); drawTable(); drawAlerts(); drawDetail(); drawFeed(); });
+load();
