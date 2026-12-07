@@ -56,3 +56,41 @@ function chart(d) {
   const x0 = (hist[0] || fc[0]).x.getTime(), x1 = (fc.at(-1) || hist.at(-1)).x.getTime() + 1;
   const X = (dt) => L + ((dt.getTime() - x0) / (x1 - x0)) * (W - L - R), Y = (v) => T + (1 - v / 100) * (H - T - B);
   const maxRain = Math.max(1, ...hist.map((h) => h.rain));
+  const bars = hist.map((h) => { const bh = (h.rain / maxRain) * 50; return `<rect class="rain" x="${X(h.x) - 6}" y="${H - B - bh}" width="12" height="${bh}"><title>${num(h.rain)} mm</title></rect>`; }).join('');
+  const line = (pts, k) => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)} ${Y(p[k]).toFixed(1)}`).join(' ');
+  const band = `M${fc.map((p) => `${X(p.x).toFixed(1)} ${Y(p.hi).toFixed(1)}`).join(' L')} L${fc.slice().reverse().map((p) => `${X(p.x).toFixed(1)} ${Y(p.lo).toFixed(1)}`).join(' L')}Z`;
+  const ticks = [0, 25, 50, 75, 100].map((v) => `<line class="axis" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" opacity=".5"/><text class="tick" x="${L - 6}" y="${Y(v) + 3}" text-anchor="end">${v}</text>`).join('');
+  const today = X(fc[0].x);
+  const lab = (dt) => dt.toLocaleDateString(LANG === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' });
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('Safety Score: last 16 weeks and 16-day forecast'))}">${ticks}${bars}
+    <path class="band" d="${band}"/><path class="hist" d="${line(hist, 'y')}"/><path class="p50" d="${line(fc, 'mid')}"/>
+    <line class="today" x1="${today}" x2="${today}" y1="${T}" y2="${H - B}"/>
+    <text class="tick" x="${L}" y="${H - 8}">${lab(hist[0].x)}</text><text class="tick" x="${today}" y="${H - 8}" text-anchor="middle">${t('today')}</text><text class="tick" x="${W - R}" y="${H - 8}" text-anchor="end">${lab(fc.at(-1).x)}</text></svg>
+    <p class="hint">${t('Grey: weekly score rebuilt from observed rain, river flow and chemistry · teal line and band: forecast from 31 rain-forecast runs (P10–P90) · bars: weekly rain.')}</p>`;
+}
+const outbreakText = (d) => {
+  const sg = d.live?.signals; if (!sg) return '–';
+  if (sg.outbreak_news?.length) return sg.outbreak_news.map((n) => `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="hint">${day(n.date)}</span>`).join('<br>');
+  return sg.cholera_reported ? `${t('No current WHO alert')} · <span class="hint">${t('last cholera year reported to WHO: {y} ({n} cases)', { y: sg.cholera_reported.year, n: num(sg.cholera_reported.cases) })}</span>` : t('No current WHO alert');
+};
+const riverText = (d) => {
+  const r = d.live?.signals?.river; if (!r) return `<span class="hint">${t('No river at this point in GloFAS')}</span>`;
+  return `${num(r.discharge)} m³/s · ${t('normal')} ≈ ${num(r.normal)} · ${t('flood level')} ${num(r.flood_threshold)} m³/s`;
+};
+const credBox = (c) => !c ? '' : `<div class="cred cred-${esc(c.level)}"><b>${t('How much to trust this estimate')}: ${esc(t(c.level))}</b>
+  <p>${t('{p}% of the model’s attention rests on live inputs inside its training range. Nearest river it learned from: {k} km away.', { p: Math.round(c.support * 100), k: num(c.nearest_training_km) })}</p>
+  ${c.outside.length ? `<p class="hint">${t('Outside the training range')}: ${esc(c.outside.join(', '))}</p>` : ''}<p class="hint">${t('Spectral bands are not read live yet, so they use typical training values.')}</p></div>`;
+const sourcesBox = (d) => {
+  const src = d.live?.sources || [];
+  return `<p>${t('Fetched {t}, in {s} s. Every number on this page comes from these public sources.', { t: new Date(d.live?.as_of).toLocaleString(LANG === 'fr' ? 'fr-FR' : 'en-GB'), s: num((d.live?.generated_ms || 0) / 1000, 1) })}</p>
+    <ul class="srcs">${src.map((x) => `<li class="${x.ok ? 'ok' : 'bad'}"><i></i><span>${esc(x.label)}</span><b>${x.ok ? `${num(x.ms)} ms` : esc(t('unavailable'))}</b></li>`).join('')}</ul>`;
+};
+const chemCard = (k, v) => `<div><b>${num(v, 1)}</b><span>${esc(PARAM_LABEL()[k] || k)}</span></div>`;
+
+// client-side preview of the allocation game (same rules as jalmaji/allocation.py, expected values instead of a random draw)
+const SCALING = { '-1': [1, 1, 1], 0: [0.8, 0.9, 1], 1: [0.5, 0.75, 1], 2: [0.3, 0.6, 1] };
+const crisis = (f, doe, dcr) => (f >= doe ? -1 : f >= (doe + dcr) / 2 ? 0 : f >= dcr ? 1 : 2);
+const CRISIS_NAME = () => ({ '-1': t('normal'), 0: t('alert'), 1: t('crisis'), 2: t('severe crisis') });
+function allocation(d) {
+  const sf = d.streamflow; if (!sf) return `<p class="empty">${t('No river gauge for this site, so there is no drought allocation. Gauged pilot rivers: Sanaga (Edéa), Benue (Garoua), Logone (Kousséri), Nyong (Mbalmayo).')}</p>`;
+  const flow = flowOverride ?? sf.p50, lvl = crisis(flow, sf.doe, sf.dcr);
