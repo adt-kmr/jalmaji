@@ -188,3 +188,58 @@
   .ct-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .hx .stickers{display:none}
 }
+@media (max-width:620px){
+  .hx{padding-top:7.5rem}
+  .ct-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pr-stats{grid-template-columns:1fr}
+  .vs{grid-template-columns:1fr}.vs-arrow{rotate:90deg;justify-self:center}
+  .how-river{display:none}
+  .hx-hint{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .mq-track,.pulse::after,.hx-scroll span,.hx-hint,.phone-glow,.how-flow,.scene *{animation:none!important}
+}
+
+/* "Every drop, known.": a hydrology map instead of a gradient — contour lines of a river catchment, the river in ochre */
+.l-cta-box{background:#0a4f5c url(/textures/contours.svg) center/cover no-repeat}
+.l-cta-box::before{background:none;border:1px solid rgba(155,227,236,.18);border-radius:inherit;inset:14px}
+:root[data-theme=dark] .l-cta-box{background-color:#0a3640}
+@media (prefers-reduced-motion:no-preference){.l-cta-box{animation:l-topo 40s ease-in-out infinite alternate}}
+@keyframes l-topo{from{background-position:45% 50%}to{background-position:55% 46%}}
+
+/* beyond the pilot: globe + phone line cards */
+.planet .l-title em{font-style:italic;color:var(--primary)}
+.pl-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:1.2rem;margin-top:1.6rem}
+.pl-card{position:relative;display:block;overflow:hidden;padding:1.8rem;border-radius:2rem .7rem 2rem .7rem;text-decoration:none;color:#eaf6f6;min-height:340px;
+  background:#0a2a31 url(/textures/contours.svg) center/cover no-repeat;box-shadow:0 30px 60px -36px rgba(6,32,42,.9);transition:transform .3s}
+.pl-card:hover{transform:translateY(-4px)}.pl-card h3{font:600 1.8rem/1.1 var(--serif);margin:0 0 .5rem;position:relative}
+.pl-card p{max-width:40ch;opacity:.9;position:relative}.pl-go{position:relative;display:inline-block;margin-top:.6rem;font-weight:700;color:#ffd27a}
+.pl-call{background-color:#3a1f14}
+.pl-orb{position:absolute;right:-70px;top:-60px;width:300px;height:300px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#3fb8c9,#0b7285 45%,#06202a 75%);box-shadow:0 0 80px 10px rgba(63,184,201,.35),inset -30px -20px 60px rgba(0,0,0,.5);opacity:.9}
+.pl-orb i{position:absolute;inset:0;border-radius:50%;background:repeating-linear-gradient(90deg,transparent 0 28px,rgba(234,246,246,.08) 28px 29px);animation:pl-spin 18s linear infinite}
+.pl-orb b{position:absolute;width:10px;height:10px;border-radius:50%;border:2px solid #e5484d;animation:pl-ping 2.2s ease-out infinite}
+.pl-orb b:nth-of-type(1){left:40%;top:48%}.pl-orb b:nth-of-type(2){left:58%;top:30%;animation-delay:.7s}.pl-orb b:nth-of-type(3){left:30%;top:62%;animation-delay:1.4s}
+@keyframes pl-spin{to{background-position:58px 0}}@keyframes pl-ping{from{box-shadow:0 0 0 0 rgba(229,72,77,.7)}to{box-shadow:0 0 0 16px rgba(229,72,77,0)}}
+.pl-live{list-style:none;padding:0;margin:1rem 0 0;display:flex;flex-wrap:wrap;gap:.6rem;position:relative}
+.pl-live li{padding:.5rem .75rem;border-radius:12px;background:rgba(0,0,0,.28);backdrop-filter:blur(4px)}.pl-live b{display:block;font:600 1.4rem/1 var(--serif);color:#ffd27a}.pl-live span{font-size:.75rem;opacity:.85}
+.pl-keys{position:absolute;right:1.2rem;top:1.2rem;display:grid;grid-template-columns:repeat(3,34px);gap:6px;opacity:.85}
+.pl-keys span{display:grid;place-items:center;height:34px;border-radius:50%;background:rgba(255,255,255,.1);font-weight:600}
+.pl-keys .on{background:#2fb36b;animation:pl-ping 1.6s ease-out infinite}
+.pl-call h3{margin-top:9.5rem}
+@media (max-width:860px){.pl-grid{grid-template-columns:1fr}.pl-orb{width:220px;height:220px}}
+@media (prefers-reduced-motion:reduce){.pl-orb i,.pl-orb b,.pl-keys .on{animation:none}}
+/* command card: a swarm drifting over contour lines */
+.pl-cmd{grid-column:1/-1;min-height:250px;background:#071417 url(/textures/contours.svg) center/cover}
+.pl-cmd p,.pl-cmd h3{max-width:52ch}
+.pl-sim{display:inline-block;margin:0 0 .6rem;padding:.2rem .55rem;border-radius:6px;background:#ffd27a;color:#1b1713;font:700 .7rem/1.3 var(--sans);letter-spacing:.1em;text-transform:uppercase}
+.pl-swarm{position:absolute;right:6%;top:12%;width:38%;height:76%}
+.pl-swarm i{position:absolute;width:12px;height:12px;border-radius:3px;background:#7fe3ef;box-shadow:0 0 14px #7fe3ef;animation:pl-fly 9s ease-in-out infinite}
+.pl-swarm i:nth-child(2){background:#ffd27a;box-shadow:0 0 14px #ffd27a;animation-delay:-2s;animation-duration:11s}
+.pl-swarm i:nth-child(3){background:#c4a5ff;box-shadow:0 0 14px #c4a5ff;animation-delay:-5s;animation-duration:13s}
+.pl-swarm i:nth-child(4){background:#6ee7a0;box-shadow:0 0 14px #6ee7a0;animation-delay:-7s}
+.pl-swarm b{position:absolute;width:14px;height:14px;border-radius:50%;border:2px solid #7fe3ef;animation:pl-ping 2.4s ease-out infinite}
+.pl-swarm b:nth-of-type(1){left:30%;top:60%}.pl-swarm b:nth-of-type(2){left:72%;top:28%;animation-delay:1.2s}
+@keyframes pl-fly{0%,100%{transform:translate(0,0)}25%{transform:translate(180px,40px)}50%{transform:translate(260px,150px)}75%{transform:translate(60px,120px)}}
+@media (max-width:760px){.pl-swarm{display:none}}
+@media (prefers-reduced-motion:reduce){.pl-swarm i,.pl-swarm b{animation:none}}
