@@ -1,0 +1,170 @@
+```{r}
+source("C:\\Research\\Function_Code\\R\\Library.R")
+```
+
+
+```{r}
+# Train and test was developed from the provided train data
+
+train <- read.csv("../../../data/streamflow/data/train.csv")
+test <- read.csv("../../../data/streamflow/data/validate.csv")
+
+# Replace '.' with '-' in the 'Name' column
+colnames(train) <- gsub("\\.", "-", colnames(train))
+colnames(test) <- gsub("\\.", "-", colnames(test))
+
+```
+
+
+```{r}
+# Identify non-numeric columns in train
+non_numeric_train <- names(train)[!sapply(train, is.numeric)]
+cat("Non-numeric columns in TRAIN:\n")
+print(non_numeric_train)
+
+# Identify non-numeric columns in test
+non_numeric_test <- names(test)[!sapply(test, is.numeric)]
+cat("\nNon-numeric columns in TEST:\n")
+print(non_numeric_test)
+```
+
+```{r}
+library(caret)
+library(xgboost)
+library(doParallel)
+
+
+
+# Prepare training data
+train_Y <- train$X1
+train_X <- train[, !names(train) %in% c("ObsDate", "station_code", 
+                                        "X0", "X1", 
+                                        "X2", "X3")]
+
+# Prepare testing data
+test_Y <- test$X1     
+test_X <- test[, !names(test) %in% c("ObsDate", "station_code", 
+                                      "X0", "X1", 
+                                      "X2", "X3")]
+
+
+# Define the parameter grid for the xgboost model
+grid_final <- expand.grid(
+  nrounds = 10,
+  alpha = 0.5,
+  lambda = 0.5,
+  eta = 0.01
+)
+
+# Set up parallel processing
+cl <- makePSOCKcluster(parallel::detectCores() - 2)
+registerDoParallel(cl)
+
+# Train the xgboost model using caret
+model <- caret::train(
+  x = train_X,
+  y = train_Y,
+  tuneGrid = grid_final,
+  method = "xgbLinear",
+  trControl = trainControl(method = "none"),
+  importance = TRUE,
+  verbose = TRUE
+)
+
+# Stop parallel processing
+stopCluster(cl)
+
+# Predict on both training and testing sets
+train_pred <- predict(model, newdata = train_X)
+test_pred <- predict(model, newdata = test_X)
+
+# Calculate R-squared values
+train_rsq <- cor(train_Y, train_pred)^2
+test_rsq <- cor(test_Y, test_pred)^2
+
+# Print R-squared values
+cat("R-squared for Training Set: ", round(train_rsq, 4), "\n")
+cat("R-squared for Testing Set: ", round(test_rsq, 4), "\n")
+
+```
+
+
+Based on go down
+```{r}
+
+# Prepare training data
+train_Y <- train$X0
+train_X <- train[, !names(train) %in% c("ObsDate", "station_code", 
+                                        "X0", "X1", 
+                                        "X2", "X3")]
+
+# Prepare testing data
+test_Y <- test$X0     
+test_X <- test[, !names(test) %in% c("ObsDate", "station_code", 
+                                      "X0", "X1", 
+                                      "X2", "X3")]
+
+# Load the feature importance file
+Imp_Features <- read.csv("./feature_importance_water_flow_week1_saved.csv")
+
+
+
+# Extract the ranked column names
+Imp_Features_columns <- Imp_Features$X
+Imp_Features_columns <- gsub("\\.", "-", Imp_Features_columns)
+
+# Initialize a data frame to store the summary results
+results <- data.frame(
+  Num_Columns = integer(),
+  Train_Rsq = numeric(),
+  Test_Rsq = numeric(),
+  Columns_Used = character(),
+  stringsAsFactors = FALSE
+)
+
+# Loop over the number of columns from 1 to the total number of columns in Imp_Features
+for (num_features in 1:length(Imp_Features_columns)) {
+  
+  # Select the top 'num_features' columns for training
+  selected_columns <- Imp_Features_columns[1:num_features]
+  
+  # Prepare the training and testing datasets based on selected features
+  train_X_selected <- train[, selected_columns]%>%as.data.frame()
+  test_X_selected <- test[, selected_columns]%>%as.data.frame()
+  
+  # Train the xgboost model using caret with the selected columns
+  model <- caret::train(
+    x = train_X_selected,
+    y = train_Y,
+    tuneGrid = grid_final,
+    method = "xgbLinear",
+    trControl = trainControl(method = "none"),
+    importance = TRUE,
+    verbose = FALSE
+  )
+  
+  # Predict on both training and testing sets
+  train_pred <- predict(model, newdata = train_X_selected)
+  test_pred <- predict(model, newdata = test_X_selected)
+  
+  # Calculate R-squared values
+  train_rsq <- cor(train_Y, train_pred)^2
+  test_rsq <- cor(test_Y, test_pred)^2
+  
+  # Add the results for this iteration to the summary dataframe
+  results <- rbind(results, data.frame(
+    Num_Columns = num_features,
+    Train_Rsq = round(train_rsq, 4),
+    Test_Rsq = round(test_rsq, 4),
+    Columns_Used = paste(selected_columns, collapse = ", "),
+    stringsAsFactors = FALSE
+  ))
+}
+
+# Print the summarized results
+print(results)
+results_sorted <- arrange(results, desc(Test_Rsq))
+
+selected_feature <- results_sorted$Columns_Used[1]
+```
+
