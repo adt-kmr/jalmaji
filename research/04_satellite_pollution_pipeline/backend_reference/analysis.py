@@ -189,3 +189,132 @@ def analyze_water_quality(req: WaterQualityRequest):
     }
 
 
+@router.post("/trend")
+def pollution_trend(req: WaterQualityRequest):
+    """
+    Returns only the trend summary — useful for dashboard cards.
+    Calls water-quality internally and strips the full timeline.
+    """
+    full = analyze_water_quality(req)
+    trend_direction = "stable"
+    tl = full["timeline"]
+    if len(tl) >= 2:
+        diff = tl[-1]["pollution_score"] - tl[0]["pollution_score"]
+        if diff > 10:
+            trend_direction = "worsening"
+        elif diff < -10:
+            trend_direction = "improving"
+
+    return {
+        "current": full["current"],
+        "summary": full["summary"],
+        "trend": trend_direction,
+    }
+
+
+# ============================================================
+# AI Anomaly Detection — OpenAI-powered classifier
+# ============================================================
+
+class AnomalyMetrics(BaseModel):
+    ph: float
+    dissolved_oxygen: float
+    turbidity: float
+    contaminant: Optional[str] = None
+    heavy_metals: Optional[dict] = None  # e.g. {"lead": 0.04, "cadmium": 0.005} mg/L
+
+
+class AnomalyRequest(BaseModel):
+    river: str
+    location: str
+    type: str                    # "Chemical" / "Oil Spill" / "Biological" / "Industrial"
+    severity: str                # "High" / "Medium" / "Low"
+    date: str
+    description: Optional[str] = None
+    metrics: AnomalyMetrics
+    # Authoritative station context (optional for backward-compat).
+    wqi: Optional[float] = None
+    risk_level: Optional[str] = None    # "clean" | "moderate" | "high" | "critical"
+
+
+class AnomalyResponse(BaseModel):
+    verdict: str                 # "normal" | "anomaly" | "critical"
+    confidence: int              # 0-100
+    summary: str
+    risks: list[str]
+    recommendations: list[str]
+    pollutant_likely: Optional[str] = None
+    source_estimate: Optional[str] = None  # e.g. "~7 km upstream — industrial outflow"
+
+
+# EU Water Framework Directive reference thresholds (simplified)
+EU_THRESHOLDS = {
+    "ph_min": 6.5,
+    "ph_max": 8.5,
+    "dissolved_oxygen_min": 5.0,   # mg/L
+    "turbidity_max": 25,            # NTU (typical surface water)
+}
+
+
+def _heuristic_verdict(
+    m: AnomalyMetrics,
+    wqi: Optional[float] = None,
+    risk_level: Optional[str] = None,
+) -> tuple[str, int, list[str]]:
+    """Deterministic baseline so the endpoint works even without OpenAI.
+
+    Combines EU-WFD chemistry thresholds with the station's WQI / risk_level
+    so the verdict can never contradict the dashboard (e.g. red marker but
+    "normal" verdict). The risk_level acts as a floor.
+    """
+    risks: list[str] = []
+    score = 0
+    if m.ph < EU_THRESHOLDS["ph_min"]:
+        risks.append(f"pH {m.ph} below EU minimum ({EU_THRESHOLDS['ph_min']}) — acidification.")
+        score += 35
+    elif m.ph > EU_THRESHOLDS["ph_max"]:
+        risks.append(f"pH {m.ph} above EU maximum ({EU_THRESHOLDS['ph_max']}) — alkaline excursion.")
+        score += 30
+    if m.dissolved_oxygen < EU_THRESHOLDS["dissolved_oxygen_min"]:
+        risks.append(f"Dissolved O₂ {m.dissolved_oxygen} mg/L below safe threshold — aquatic life at risk.")
+        score += 30
+    if m.turbidity > EU_THRESHOLDS["turbidity_max"]:
+        risks.append(f"Turbidity {m.turbidity} NTU exceeds typical surface-water limit.")
+        score += 20
+    if m.contaminant and any(
+        k in m.contaminant.lower() for k in ("lead", "cadmium", "mercury", "petroleum", "ammonia", "e. coli", "cyano")
+    ):
+        risks.append(f"Detected hazardous contaminant: {m.contaminant}.")
+        score += 25
+
+    # WQI-driven evidence (higher WQI = cleaner per dataset convention).
+    if wqi is not None:
+        if wqi < 100:
+            risks.append(f"Composite WQI {round(wqi)} — critical degradation across multi-parameter index.")
+            score += 60
+        elif wqi < 150:
+            risks.append(f"Composite WQI {round(wqi)} — high pollution load detected by Sentinel-2 + sensor fusion.")
+            score += 45
+        elif wqi < 200:
+            risks.append(f"Composite WQI {round(wqi)} — elevated pollution signal vs reference baseline.")
+            score += 20
+
+    # risk_level acts as an authoritative floor coming from upstream pipeline.
+    rl = (risk_level or "").lower()
+    if rl == "critical":
+        score = max(score, 80)
+    elif rl == "high":
+        score = max(score, 55)
+    elif rl == "moderate":
+        score = max(score, 30)
+
+    if score >= 70:
+        verdict = "critical"
+    elif score >= 30:
+        verdict = "anomaly"
+    else:
+        verdict = "normal"
+
+    return verdict, min(99, max(50, score + 50)), risks
+
+
