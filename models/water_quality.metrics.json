@@ -1,0 +1,126 @@
+{
+  "cv_by_location": {
+    "n_splits": 5,
+    "alkalinity_mg_l": {
+      "r2_log": 0.2628,
+      "r2": 0.2112,
+      "rmse": 66.333
+    },
+    "conductivity_us_cm": {
+      "r2_log": 0.2181,
+      "r2": 0.2001,
+      "rmse": 305.808
+    },
+    "phosphorus_ug_l": {
+      "r2_log": 0.0531,
+      "r2": -0.0337,
+      "rmse": 51.829
+    }
+  },
+  "n_train_rows": 9319,
+  "backend": "xgboost",
+  "top_features": {
+    "alkalinity_mg_l": [
+      [
+        "Temp_Range",
+        0.1222
+      ],
+      [
+        "soil",
+        0.078
+      ],
+      [
+        "tmax",
+        0.0679
+      ],
+      [
+        "ws",
+        0.0486
+      ],
+      [
+        "Soil_Wash",
+        0.0448
+      ],
+      [
+        "q",
+        0.0418
+      ],
+      [
+        "nir08",
+        0.0408
+      ],
+      [
+        "Water_Deficit",
+        0.0408
+      ]
+    ],
+    "conductivity_us_cm": [
+      [
+        "soil",
+        0.13
+      ],
+      [
+        "Soil_Wash",
+        0.067
+      ],
+      [
+        "Temp_Range",
+        0.0559
+      ],
+      [
+        "pet",
+        0.0507
+      ],
+      [
+        "NDTI",
+        0.0507
+      ],
+      [
+        "MNDWI",
+        0.0475
+      ],
+      [
+        "tmin",
+        0.0445
+      ],
+      [
+        "swir16",
+        0.0442
+      ]
+    ],
+    "phosphorus_ug_l": [
+      [
+        "soil",
+        0.0814
+      ],
+      [
+        "Temp_Range",
+        0.0569
+      ],
+      [
+        "MNDWI",
+        0.052
+      ],
+      [
+        "NDTI",
+        0.0518
+      ],
+      [
+        "pet",
+        0.0507
+      ],
+      [
+        "q",
+        0.0489
+      ],
+      [
+        "swir16",
+        0.0468
+      ],
+      [
+        "ppt",
+        0.0457
+      ]
+    ]
+  }
+}
