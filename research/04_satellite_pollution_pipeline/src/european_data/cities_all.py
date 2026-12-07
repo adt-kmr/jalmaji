@@ -131,3 +131,12 @@ CITIES_ALL: list[dict] = [
 ]
 
 
+def as_dataframe():
+    import pandas as pd
+    return pd.DataFrame(CITIES_ALL)
+
+
+if __name__ == "__main__":
+    df = as_dataframe()
+    print(f"{len(df)} cities across {df['country'].nunique()} countries")
+    print(df.groupby("region")["city"].count().to_string())
