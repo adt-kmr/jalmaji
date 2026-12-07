@@ -140,3 +140,67 @@ function countUp(el, instant = false) {
   const end = +el.dataset.count, pre = el.dataset.prefix || '', suf = el.dataset.suffix || '';
   const show = (v) => { el.textContent = el.dataset.text && v >= end ? t(el.dataset.text) : pre + num(v) + suf; };
   if (calm || instant || !end) { show(end); return; }
+  const o = { v: 0 };
+  animate(o, { v: end, duration: 1800, ease: 'outExpo', onUpdate: () => show(Math.round(o.v)) });
+}
+const cio = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { countUp(e.target); cio.unobserve(e.target); } }), { threshold: 0.6 });
+$$('[data-count]').forEach((el) => cio.observe(el));
+
+// river through "how it works": draws itself when it scrolls into view
+const hp = $('#how-path');
+if (hp) {
+  const L = hp.getTotalLength(); hp.style.strokeDasharray = L; hp.style.strokeDashoffset = calm ? 0 : L;
+  new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); if (!calm) animate(hp, { strokeDashoffset: [L, 0], duration: 2200, ease: 'inOutQuart' }); } }, { threshold: 0.4 }).observe(hp);
+}
+
+// ---------- basins (illustrated) and live metrics ----------
+const BASINS = [
+  { key: 'Wouri', title: 'Wouri & Douala', tag: 'Littoral', desc: 'Estuary city of millions: tidal flooding, dense informal settlements and industrial discharges.' },
+  { key: 'Sanaga', title: 'Sanaga', tag: 'Centre · West · East', desc: "Cameroon's longest river and its hydropower backbone, from the western highlands to Edéa." },
+  { key: 'Nyong', title: 'Nyong & Yaoundé', tag: 'Centre', desc: "Forest rivers feeding the capital's fast-growing neighbourhoods." },
+  { key: 'Benue', title: 'Benue', tag: 'Adamawa · North', desc: 'Savannah river and the Lagdo reservoir, shared by farms, fisheries and towns.' },
+  { key: 'Lake Chad', title: 'Lake Chad basin', tag: 'Far North', desc: 'Sahel rivers and a shrinking lake, where drought and cholera meet.' },
+  { key: 'other', title: 'Coast & highlands', tag: 'South · South-West · North-West', desc: 'Coastal springs, the Lobé at Kribi and the Mezam in Bamenda.' },
+];
+function drawBasins() {
+  const box = $('#l-basins'); if (!box) return;
+  if (!sites.length) { box.innerHTML = `<p class="empty">${t('Pilot data is not built yet. Run scripts/build_cameroon_demo.py.')}</p>`; return; }
+  const known = new Set(BASINS.map((b) => b.key));
+  box.innerHTML = BASINS.map((b) => {
+    const pts = sites.filter((s) => (b.key === 'other' ? !known.has(s.basin) : s.basin === b.key));
+    return `<article class="basin l-box reveal"><span class="basin-art">${scene(b.key)}<span class="count">${pts.length} ${esc(t('water points'))}</span></span><span class="basin-tag">${esc(b.tag)}</span>
+      <h3>${esc(t(b.title))}</h3><p>${esc(t(b.desc))}</p>
+      <ul class="pts">${pts.map((s) => `<li><span>${esc(s.city)} · <span class="hint">${esc(s.id)}</span></span>${levelBadge(s.level)}</li>`).join('')}</ul></article>`;
+  }).join('');
+}
+function drawMetrics() {
+  const box = $('#l-metrics'); if (!box || !summary) return;
+  const cv = summary.model?.water_quality?.cv_by_location || {};
+  const m = [
+    [num(summary.summary?.sites), t('pilot water points')],
+    [num(summary.summary?.population_covered), t('people live in the pilot towns (GeoNames)')],
+    [cv.alkalinity_mg_l ? num(cv.alkalinity_mg_l.r2_log, 2) : '–', t('R² alkalinity on unseen rivers (log scale)')],
+    [summary.sources ? `${num(summary.sources.ok)}/${num(summary.sources.calls)}` : '–', t('live public-data calls answered in the last refresh')],
+  ];
+  box.innerHTML = m.map(([b, s]) => `<div class="metric l-box reveal"><b>${b}</b><span>${esc(s)}</span></div>`).join('');
+  $('#demo-note').textContent = summary.disclaimer ? `${t('Note')}: ${t(summary.disclaimer)}` : '';
+}
+async function planet() {   // live numbers on the "Explore the planet" card
+  const box = $('#pl-live'); if (!box) return;
+  try {
+    const w = await api('/api/live/world');
+    box.innerHTML = [[num(Object.keys(w.water_basic || {}).length), t('countries with live water-access data')], [num(w.floods.length), t('flood alerts active now')],
+      [num(w.train_sites.length), t('rivers the AI learned from')]].map(([b, l]) => `<li><b>${b}</b><span>${esc(l)}</span></li>`).join('');
+  } catch { box.innerHTML = ''; }
+}
+async function load() {
+  try { [sites, summary] = await Promise.all([api('/api/sites'), api('/api/summary')]); } catch { sites = []; }
+  sites.sort((a, b) => a.score - b.score);
+  drawBasins(); drawMetrics(); startTicker(); loadDemo(); planet();
+}
+onLang(() => {
+  splitTitle(false); drawBasins(); drawMetrics(); planet(); drawTicker(false); drawIcons();
+  $$('[data-count][data-done]').forEach((el) => countUp(el, true));
+  if (river) river.setDark(isDark());
+});
+load();
