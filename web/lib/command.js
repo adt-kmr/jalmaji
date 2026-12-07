@@ -239,3 +239,13 @@ export function createCommand({ pilot, getJSON, now = () => new Date() }) {
       weather: wxOk ? Object.fromEntries(Object.entries(wx).filter(([k]) => k.startsWith('hub:')).map(([k, v]) => [k.slice(4), v])) : null };
   }
 
+  // what a scout's camera would report, from the live drivers (rain, flow, nutrients predicted by the model)
+  function survey(s, r) {
+    const chem = s.live?.chemistry || {}, rr = r.rainRatio ?? 1;
+    const plume = clip(0.25 + 0.35 * clip(rr - 0.8, 0, 2) / 2 + (s.live?.inputs?.anomaly ? 0.3 : 0));
+    const algae = clip(((chem.phosphorus_ug_l ?? 30) - 20) / 200);
+    return { turbidity_plume: r1(plume * 100), algae_index: r1(algae * 100), offset_m: Math.round(40 + plume * 160),
+      note: L(`Turbid plume over ~${Math.round(plume * 100)}% of the reach; sample ${Math.round(40 + plume * 160)} m upstream of the outflow.`, `Panache turbide sur ~${Math.round(plume * 100)} % du tronçon ; prélever ${Math.round(40 + plume * 160)} m en amont du rejet.`) };
+  }
+
+  // ---------------------------------------------------------------- ANALYST agent (on board)
