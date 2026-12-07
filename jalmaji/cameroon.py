@@ -85,3 +85,87 @@ def rain_climatology(site: Site, doy: np.ndarray) -> np.ndarray:
     return site.annual_rain_mm / 365.25 * shape
 
 
+def simulate_daily(site: Site, end: pd.Timestamp, days: int = 730, seed: int = 0) -> pd.DataFrame:
+    """Daily rain, PET, temperature, soil moisture and river flow for one site."""
+    rng = np.random.default_rng(_seed(site.id, seed))
+    idx = pd.date_range(end=end.normalize(), periods=days, freq="D")
+    doy = idx.dayofyear.values
+    clim = rain_climatology(site, doy)
+    wet = rng.random(days) < np.clip(clim / (clim.max() + 1e-9) * 0.9, 0.03, 0.9)
+    rain = np.where(wet, rng.gamma(1.4, np.maximum(clim, 0.2) / 0.6, days), 0.0)
+    north = site.regime == "unimodal"
+    tmax = (36 if north else 30) + (4 if north else 2) * np.cos(2 * np.pi * (doy - 100) / 365.25) + rng.normal(0, 1.2, days)
+    tmin = tmax - (13 if north else 8) + rng.normal(0, 1, days)
+    pet = np.clip((6.5 if north else 3.8) + 0.08 * (tmax - 30) - 0.03 * rain, 1, None)
+    soil = np.zeros(days)
+    flow = np.zeros(days)
+    s, f = 50.0, 1.0
+    for i in range(days):
+        s = np.clip(s + rain[i] - pet[i] * 0.6, 0, 300)
+        f = 0.95 * f + 0.004 * rain[i] * (s / 300) + 0.002
+        soil[i], flow[i] = s, f
+    return pd.DataFrame({"rain_mm": rain.round(1), "pet_mm": pet.round(2), "tmax": tmax.round(1), "tmin": tmin.round(1),
+                         "soil": soil.round(1), "flow_index": flow}, index=idx)
+
+
+def monthly_model_inputs(site: Site, daily: pd.DataFrame, seed: int = 0) -> pd.DataFrame:
+    """Aggregate daily climate to monthly TerraClimate-like variables plus plausible reflectance."""
+    rng = np.random.default_rng(_seed(site.id, 99 + seed))
+    m = daily.resample("MS").agg({"rain_mm": "sum", "pet_mm": "sum", "tmax": "mean", "tmin": "mean", "soil": "mean", "flow_index": "mean"})
+    n = len(m)
+    wetness = (m["rain_mm"] / (m["rain_mm"].max() + 1e-9)).values
+    turbid = 0.3 + 0.7 * wetness  # rainy months carry more sediment
+    green = np.clip(0.05 + 0.04 * turbid + rng.normal(0, 0.008, n), 0.01, 0.3)
+    red = np.clip(green * (0.85 + 0.35 * turbid) + rng.normal(0, 0.006, n), 0.01, 0.35)
+    blue = np.clip(green * 0.75 + rng.normal(0, 0.005, n), 0.01, 0.25)
+    veg = 0.55 if site.regime == "bimodal" else 0.25
+    nir = np.clip(red * (1 + 2 * veg) + rng.normal(0, 0.01, n), 0.01, 0.5)
+    swir = np.clip(nir * (0.45 + 0.25 * (1 - wetness)) + rng.normal(0, 0.008, n), 0.005, 0.4)
+    return pd.DataFrame({
+        "date": m.index, "blue": blue, "green": green, "red": red, "nir08": nir, "swir16": swir,
+        "ppt": m["rain_mm"].values, "pet": m["pet_mm"].values, "q": (m["flow_index"].values * 20).round(2),
+        "soil": m["soil"].values, "tmax": m["tmax"].values, "tmin": m["tmin"].values,
+        "ws": np.clip(rng.normal(2.2 if site.regime == "bimodal" else 3.0, 0.4, n), 0.5, None),
+    })
+
+
+BASE_TURBIDITY = {"river": 9.0, "lake": 12.0, "reservoir": 4.0, "spring": 1.5, "piped": 0.8}
+BASE_ECOLI = {"river": 0.25, "lake": 0.25, "reservoir": 0.15, "spring": 0.1, "piped": 0.03}
+
+
+def field_tests(site: Site, daily: pd.DataFrame, chem_monthly: pd.DataFrame, every_days: int = 10, seed: int = 0) -> pd.DataFrame:
+    """Periodic community field tests (pH, turbidity, conductivity, nitrate, E. coli, chlorine)."""
+    rng = np.random.default_rng(_seed(site.id, 7 + seed))
+    dates = daily.index[::-1][::every_days][::-1]
+    rows = []
+    for d in dates:
+        rain7 = daily.loc[:d, "rain_mm"].tail(7).sum()
+        norm7 = daily["rain_mm"].mean() * 7
+        shock = rain7 / (norm7 + 1)
+        chem = chem_monthly.loc[chem_monthly.index <= d].iloc[-1] if (chem_monthly.index <= d).any() else chem_monthly.iloc[0]
+        # Untreated surface water in low-sanitation catchments is frequently contaminated.
+        p_ecoli = np.clip(BASE_ECOLI[site.source_type] + 0.5 * (1 - site.sanitation_coverage) * (0.5 + min(shock, 3) / 2), 0, 0.95)
+        ecoli = 0 if rng.random() > p_ecoli else int(rng.choice([2, 5, 12, 40, 150], p=[0.3, 0.3, 0.2, 0.15, 0.05]))
+        rows.append({
+            "date": d.date().isoformat(),
+            "ph": round(float(np.clip(rng.normal(7.0 if site.regime == "bimodal" else 7.6, 0.35), 5.5, 9.2)), 2),
+            "turbidity_ntu": round(float(np.clip(rng.lognormal(np.log(BASE_TURBIDITY[site.source_type] * (1 + 1.5 * min(shock, 3))), 0.4), 0.3, 250)), 1),
+            "conductivity_us_cm": round(float(chem["conductivity_us_cm"] * rng.normal(1, 0.08)), 0),
+            "nitrate_mg_l": round(float(np.clip(rng.lognormal(np.log(6 + 10 * (1 - site.sanitation_coverage)), 0.35), 0.2, 120)), 1),
+            "ecoli_cfu_100ml": ecoli,
+            "dissolved_oxygen_mg_l": round(float(np.clip(rng.normal(6.8 - 1.5 * (1 - site.sanitation_coverage), 0.6), 1.5, 10)), 1),
+            "water_temp_c": round(float(daily.loc[d, "tmax"] - 5 + rng.normal(0, 0.8)), 1),
+            "reporter": "community monitor (synthetic)",
+        })
+    return pd.DataFrame(rows)
+
+
+def outbreak_signal(site: Site, end: pd.Timestamp, seed: int = 0) -> int:
+    """Illustrative 14-day count of acute watery diarrhoea / suspected cholera reports."""
+    rng = np.random.default_rng(_seed(site.id, 3 + seed))
+    base = 8 * (1 - site.sanitation_coverage) ** 2
+    return int(rng.poisson(base))
+
+
+def registry() -> list[dict]:
+    return [s.to_dict() for s in SITES]
