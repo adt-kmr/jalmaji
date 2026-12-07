@@ -202,3 +202,72 @@ The nominal P10–P90 coverage is 0.80; the observed 0.63–0.70 means the inter
 
   See `research/03_water_allocation_game_theory`.
 
+### 5.7 Responsible AI
+
+- Pilot data is labelled synthetic everywhere.
+- Every score carries a "decision support" disclaimer.
+- No personal data: reports are anonymous, the GPS position is attached only if the tester opts in, and health data is used only as aggregates.
+- The safety rules are deterministic and testable, and they are pinned by unit tests in Python and JavaScript.
+- The model card ([docs/MODEL_CARD.md](docs/MODEL_CARD.md)) states the limits: training data is South African, so transfer to Cameroon is not yet validated; satellites cannot detect pathogens; cloud cover limits imagery in the wet season.
+
+---
+
+## 6. Tech stack
+
+| Layer | Technology | Why |
+|---|---|---|
+| Earth observation | Microsoft Planetary Computer STAC, `pystac-client`, `odc-stac`, `rioxarray` | Free, global, analysis-ready Landsat / Sentinel-2 / TerraClimate |
+| ML | Python 3.10+, pandas, NumPy, scikit-learn, **XGBoost**, joblib | Proven on tabular EO data; runs on a laptop CPU |
+| Research | Jupyter, Optuna, SHAP-style importance, Snowflake notebooks (EY starter kit) | Reproducible experiments |
+| Intelligence API | **FastAPI**, Pydantic v2, Uvicorn | Typed, self-documenting (OpenAPI), fast |
+| Web app | **Node.js 20 + Express**, vanilla ES modules, hand-drawn SVG charts and map | No build step and no framework, so it is small enough for 2G/3G; runs on a district-office laptop |
+| Offline | `localStorage` queue, shared JS assessment rules | The Field Kit works without signal |
+| i18n | EN/FR dictionary, `lang` toggle | Cameroon's two official languages |
+| Security | Strict CSP (no inline scripts, no third-party code), rate limiting, input validation, atomic JSON store | Safe for a public demo |
+| Delivery (roadmap) | Africa's Talking / Orange SMS API, WhatsApp Business, community radio scripts | Reaches basic phones |
+| Data (roadmap) | PostgreSQL + PostGIS, DHIS2 API connector | Scale beyond the JSON store |
+| DevOps | Docker, docker-compose, GitHub Actions (pytest + node test + ruff) | One command to run, CI on every push |
+
+---
+
+## 7. Business model and revenue
+
+JalMaji is designed as a **public-good core with paid services on top**. Communities never pay to see whether their water is safe; institutions pay for monitoring, integration and insight.
+
+### Customers and offers
+
+| # | Revenue stream | Customer | Offer | Indicative pricing (assumption) |
+|---|---|---|---|---|
+| 1 | **B2G SaaS: national / regional water-safety platform** | Water ministry (MINEE), utility (CAMWATER), municipal councils, MINSANTE health districts | Dashboard, alerts, forecasts, allocation, integration with DHIS2 and SCADA | Annual licence per region, e.g. US$15–40k per region per year |
+| 2 | **Per-site monitoring subscription** | Utilities, private water operators, mining and agro-industry (compliance), hotels, hospitals | Continuous satellite + field monitoring per water point, compliance reports | US$10–50 per site per month |
+| 3 | **Programme monitoring for NGOs and donors** | UNICEF, WHO, World Bank, AfDB, USAID-successor programmes, WaterAid, Red Cross | Targeting of WASH spending, outbreak early warning, **impact measurement and verification** | Fee per programme or 2–5% of the monitoring and evaluation budget |
+| 4 | **Field Kit bundles** | NGOs, schools, community-health programmes | Low-cost test kits + training + app; can be sponsored or social-enterprise priced | Margin on kits (e.g. ~US$5–15 per kit), training fees |
+| 5 | **Data and API licensing** | Insurers, agritech, researchers, climate-risk analytics | Water-risk indices, historical scores and forecasts via API | Usage-based tiers |
+| 6 | **Industrial discharge and ESG reporting** | Breweries, palm oil, mining, textiles | Upstream/downstream monitoring, anomaly alerts, ESG / CSRD-style water disclosures | Enterprise subscription |
+| 7 | **Parametric insurance and climate-finance triggers** | Insurers, the African Risk Capacity model, adaptation funds | Drought and contamination indices as objective payout triggers | Licence + revenue share |
+| 8 | **Results-based financing** | Water-quality and health outcome bonds | An independent verification layer for "safe water days delivered" | Verification fee |
+
+### Why customers pay
+
+- **Cost avoided.** A single cholera outbreak response (treatment centres, oral vaccine campaigns, lost workdays) costs far more than year-round monitoring. Earlier alerts mean smaller outbreaks.
+- **Compliance.** Industry needs to show it is not polluting; utilities need to show their water meets standards.
+- **Accountability.** Donors increasingly require measured outcomes, not just counts of wells built.
+
+### Go-to-market
+
+1. **Pilot (0–6 months):** one region, e.g. Littoral (Douala) or the Far North (cholera hotspot), with a health district + CAMWATER + an NGO partner; grant-funded.
+2. **National (6–18 months):** all 10 regions through MINEE/MINSANTE; train community testers through existing community-health-worker networks.
+3. **Regional (18–36 months):** expand to the Lake Chad basin (Chad, Niger, Nigeria) via the Lake Chad Basin Commission, then to CEMAC/ECOWAS countries. The models and app are country-agnostic: add a site registry and a language file.
+
+### Funding path
+
+Grants and challenge prizes (water, climate and health innovation funds) for the pilot. Next, B2G and donor contracts. Then enterprise and data revenue for sustainability.
+
+### Cost structure (lean)
+
+- Satellite and climate data are free; compute runs on CPU.
+- The main costs are field kits, tester stipends, SMS and local staff.
+- The software is deliberately light: one small server can serve a country-scale pilot.
+
+---
+
