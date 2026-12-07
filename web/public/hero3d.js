@@ -83,3 +83,55 @@ void main(){
     col *= 1.0 - smoothstep(0.18, 0.4, depth) * mix(0.18, 0.4, uDark);
   }
   // vignette + film grain
+  float vig = smoothstep(1.25, 0.35, length((uv - vec2(0.55, 0.5)) * vec2(uAspect * 0.8, 1.0)));
+  col *= mix(0.78, 1.0, vig);
+  col += (hash(uv * 900.0 + uTime) - 0.5) * 0.025;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+/** Mount the river on a canvas. Returns { setDark(bool), destroy() } or null when WebGL is unavailable. */
+export function mountRiver(canvas, { dark = false } = {}) {
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'low-power' }); } catch { return null; }
+  const scene = new THREE.Scene(), camera = new THREE.Camera();
+  const rip = Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -10, 0));
+  const uniforms = { uTime: { value: 0 }, uDark: { value: dark ? 1 : 0 }, uAspect: { value: 1 }, uMouse: { value: new THREE.Vector2(-1, -1) }, uRip: { value: rip } };
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms })));
+
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let raf = 0, visible = true, start = performance.now(), darkTarget = uniforms.uDark.value, ripIdx = 0;
+  const size = () => {
+    const r = canvas.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 1.5);
+    renderer.setPixelRatio(dpr); renderer.setSize(r.width, r.height, false);
+    uniforms.uAspect.value = r.width / Math.max(r.height, 1);
+    if (reduce) renderer.render(scene, camera);
+  };
+  const frame = (now) => {
+    uniforms.uTime.value = (now - start) / 1000;
+    uniforms.uDark.value += (darkTarget - uniforms.uDark.value) * 0.06;   // smooth day ↔ dusk on theme change
+    renderer.render(scene, camera);
+    raf = visible && !document.hidden ? requestAnimationFrame(frame) : 0;
+  };
+  const play = () => { if (!raf && !reduce) raf = requestAnimationFrame(frame); };
+  const toUv = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height]; };
+  const onMove = (e) => { const [x, y] = toUv(e); uniforms.uMouse.value.set(x, y); };
+  const drop = (x, y, s = 1) => { rip[ripIdx].set(x, y, uniforms.uTime.value, s); ripIdx = (ripIdx + 1) % rip.length; };
+  const onDown = (e) => { const [x, y] = toUv(e); if (y < 0.4) drop(x, y, 1.2); };
+
+  const host = canvas.parentElement;
+  host.addEventListener('pointermove', onMove); host.addEventListener('pointerdown', onDown);
+  const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) play(); });
+  io.observe(canvas);
+  const ro = new ResizeObserver(size); ro.observe(canvas);
+  const onVis = () => { if (!document.hidden) play(); };
+  document.addEventListener('visibilitychange', onVis);
+  // a few raindrops land on their own, so the river feels alive even without a mouse
+  const rain = reduce ? 0 : setInterval(() => { if (visible) drop(0.15 + Math.random() * 0.75, 0.06 + Math.random() * 0.26, 0.6 + Math.random() * 0.5); }, 2600);
+  size(); if (reduce) { uniforms.uTime.value = 12; renderer.render(scene, camera); } else play();
+
+  return {
+    setDark(d) { darkTarget = d ? 1 : 0; if (reduce) { uniforms.uDark.value = darkTarget; renderer.render(scene, camera); } },
+    drop,
+    destroy() { cancelAnimationFrame(raf); clearInterval(rain); io.disconnect(); ro.disconnect(); document.removeEventListener('visibilitychange', onVis); renderer.dispose(); },
+  };
+}
