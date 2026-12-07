@@ -184,3 +184,18 @@ RIVERS: list[dict] = [
 ]
 
 
+def as_dataframe():
+    import pandas as pd
+    return pd.DataFrame(RIVERS)
+
+
+if __name__ == "__main__":
+    df = as_dataframe()
+    print(f"{len(df)} rivers across {df['country'].nunique()} countries")
+    print("\nPer country:")
+    print(df.groupby("country")["river_name"].count().sort_values(ascending=False).to_string())
+    print("\nBounding box check:")
+    print(f"  lat: {df['lat'].min():.2f} – {df['lat'].max():.2f}  (must be 35–71)")
+    print(f"  lon: {df['lon'].min():.2f} – {df['lon'].max():.2f}  (must be -25–45)")
+    ok = (df['lat'].between(35, 71) & df['lon'].between(-25, 45)).all()
+    print(f"  All in bounding box: {ok}")
