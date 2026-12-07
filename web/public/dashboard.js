@@ -94,3 +94,51 @@ const CRISIS_NAME = () => ({ '-1': t('normal'), 0: t('alert'), 1: t('crisis'), 2
 function allocation(d) {
   const sf = d.streamflow; if (!sf) return `<p class="empty">${t('No river gauge for this site, so there is no drought allocation. Gauged pilot rivers: Sanaga (Edéa), Benue (Garoua), Logone (Kousséri), Nyong (Mbalmayo).')}</p>`;
   const flow = flowOverride ?? sf.p50, lvl = crisis(flow, sf.doe, sf.dcr);
+  const rows = sf.allocation.actors.map((a) => {
+    const q = Math.max(a.demand * SCALING[lvl][a.priority], 0.1 * a.demand), max = Math.max(...sf.allocation.actors.map((x) => x.demand));
+    return `<div class="alloc-row"><span>${esc(t(a.name))}<br><span class="hint">${a.priority === 2 ? t('vital · protected') : a.priority === 1 ? t('essential') : t('deferrable')}</span></span>
+      <span class="alloc-bar" title="${esc(t('quota'))} ${num(q, 1)} / ${esc(t('demand'))} ${num(a.demand, 1)}"><i style="width:${(q / max) * 100}%"></i><u style="left:${(a.demand / max) * 100}%"></u></span><b>${Math.round((q / a.demand) * 100)}%</b></div>`;
+  }).join('');
+  return `<dl class="kv"><dt>${t('7-day flow forecast')}</dt><dd>P25 ${num(sf.p10)} · <b>P50 ${num(sf.p50)}</b> · P75 ${num(sf.p90)} m³/s <span class="hint">(GloFAS)</span></dd>
+      <dt>${t('Thresholds')}</dt><dd>${t('alert')} ${num(sf.doe)} · ${t('crisis')} ${num(sf.dcr)} m³/s <span class="hint">${t('(10th and 3rd percentile of 10 years of flow)')}</span></dd></dl>
+    <label for="flow">${t('What if the river flow were…')} <b id="flow-v">${num(flow)} m³/s</b> → <span class="lvl ${lvl >= 1 ? 'lvl-unsafe' : lvl === 0 ? 'lvl-caution' : 'lvl-safe'}">${esc(CRISIS_NAME()[lvl])}</span></label>
+    <input type="range" id="flow" min="${Math.round(sf.dcr * 0.5)}" max="${Math.round(Math.max(sf.p90, sf.doe) * 1.3)}" value="${Math.round(flow)}">
+    <p class="hint">${t('Bars: share of usual demand allowed (quota); black tick: usual demand. Demands are a planning scenario.')}</p>${rows}
+    <p class="hint">${t('Over-users are fined in proportion to income; under-users are rewarded when the river is stressed. Drinking water and clinics are never cut or fined.')}</p>`;
+}
+
+function drawDetail() {
+  const box = $('#detail'), d = detail;
+  if (!d) { box.innerHTML = `<p class="empty">${t('Select a water point on the map or in the table.')}</p>`; return; }
+  const sc = d.score, lt = d.latest, lang = LANG;
+  const tabs = [['overview', t('Overview')], ['forecast', t('Forecast')], ['chemistry', t('Chemistry')], ['tests', t('Field tests')], ['allocation', t('Drought allocation')], ['sources', t('Live sources')]];
+  let body = '';
+  if (tab === 'overview') {
+    body = `<div class="gauge">${gauge(sc.score, sc.level)}<div>${levelBadge(sc.level)} <span class="badge b-info">${t('confidence')}: ${esc(t(sc.confidence))}</span>
+        <p style="margin:.5rem 0 0">${esc(sc.advice[lang])}</p></div></div>
+      <h3>${t('Why this score')}</h3><ul class="drivers">${sc.drivers.map((x) => `<li><span>${esc(x[lang])}</span><b>−${num(x.impact, 0)}</b><span class="bar"><i style="width:${Math.min(100, x.impact * 2)}%"></i></span></li>`).join('') || `<li>${t('No major risk factors.')}</li>`}</ul>
+      <dl class="kv"><dt>${t('Source')}</dt><dd>${esc(sourceName(d.source_type))} · ${esc(t('{b} basin', { b: d.basin }))}</dd><dt>${t('People served')}</dt><dd>${d.population_served ? `${num(d.population_served)} <span class="hint">${t('(city, GeoNames)')}</span>` : '–'}</dd>
+        <dt>${t('Sanitation coverage')}</dt><dd>${d.sanitation_coverage == null ? '–' : `${num(d.sanitation_coverage * 100)}% <span class="hint">(${esc(t(d.live?.signals?.sanitation_used?.scope || 'national'))}, World Bank ${d.live?.signals?.sanitation_used?.year || ''})</span>`}</dd><dt>${t('Rain, last 7 days')}</dt><dd>${num(lt.rain_7d_mm)} mm (${t('normal')} ≈ ${num(lt.rain_norm_7d_mm)} mm)</dd>
+        <dt>${t('Outbreak reports')}</dt><dd>${outbreakText(d)}</dd>
+        <dt>${t('River flow')}</dt><dd>${riverText(d)}</dd>
+        <dt>${t('Latest field test')}</dt><dd>${lt.field_wqi ? `${day(d.live?.signals?.field_test?.date || lt.date)} · WQI ${num(lt.field_wqi.score, 0)}` : `${t('None yet')} · <a href="/field">${t('test it with the Field Kit')}</a>`}</dd>
+        <dt>${t('Anomaly check')}</dt><dd>${lt.anomaly.is_anomaly ? `<span class="lvl lvl-unsafe">${t('Unusual')}</span> ${esc(lt.anomaly.driver === 'flood_alert' ? t('GDACS flood alert nearby') : t('river flow far above normal'))}` : t('Normal for this site')}</dd></dl>
+      <p class="hint">${esc(t('Decision support only — confirm with a laboratory test where possible.'))}</p>`;
+  } else if (tab === 'forecast') {
+    const min = d.forecast.reduce((a, f) => (f.p10 < a.p10 ? f : a), d.forecast[0]);
+    body = !min ? `<p class="hint">${esc(t('The weather service did not answer for this site on the last refresh. JalMaji retries on its own; the forecast will be back shortly.'))}</p>` : chart(d) + `<p>${t('Lowest expected point in the next 16 days: around {d}, score {m} (could fall to {lo}).', { d: day(min.date), m: num(min.p50), lo: num(min.p10) })}</p>`;
+  } else if (tab === 'chemistry') {
+    const c = lt.satellite_chemistry || {};
+    body = `<p>${t('Estimated from satellite and climate data by the chemistry model, useful where no lab test exists.')}</p>
+      <div class="chem">${chemCard('alkalinity_mg_l', c.alkalinity_mg_l)}${chemCard('conductivity_us_cm', c.conductivity_us_cm)}${chemCard('phosphorus_ug_l', c.phosphorus_ug_l)}</div>
+      <p class="hint">${t('Model-based WQI')}: <b>${num(lt.satellite_wqi?.score, 0)}</b> (${esc(t(lt.satellite_wqi?.band || 'unknown'))}). ${t('Satellites cannot see bacteria, so field tests always take priority.')}</p>${credBox(d.live?.chemistry?.credibility)}
+      <div class="scroll"><table><thead><tr><th>${t('Month')}</th><th>${t('Alkalinity (mg/L)')}</th><th>${t('Conductivity (µS/cm)')}</th><th>${t('Phosphorus (µg/L)')}</th></tr></thead>
+      <tbody>${d.chemistry_monthly.slice(-6).reverse().map((m) => `<tr><td>${esc(m.month)}</td><td>${num(m.alkalinity_mg_l)}</td><td>${num(m.conductivity_us_cm)}</td><td>${num(m.phosphorus_ug_l)}</td></tr>`).join('')}</tbody></table></div>`;
+  } else if (tab === 'tests') {
+    const cols = ['ph', 'turbidity_ntu', 'conductivity_us_cm', 'nitrate_mg_l', 'ecoli_cfu_100ml'];
+    const community = (d.community_readings || []).map((r) => ({ date: r.created_at.slice(0, 10), ...r.readings, reporter: t('Field Kit submission') }));
+    body = `<div class="scroll"><table><thead><tr><th>${t('Date')}</th>${cols.map((c) => `<th>${esc(PARAM_LABEL()[c])}</th>`).join('')}</tr></thead>
+      <tbody>${[...community, ...d.readings.slice().reverse()].map((r) => `<tr><td>${day(r.date)}<br><span class="hint">${esc(r.reporter || '')}</span></td>${cols.map((c) => `<td${c === 'ecoli_cfu_100ml' && r[c] > 0 ? ' style="color:var(--bad);font-weight:700"' : ''}>${r[c] == null ? '–' : num(r[c], c === 'ph' ? 1 : 0)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  } else if (tab === 'sources') body = sourcesBox(d);
+  else body = allocation(d);
+
