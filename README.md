@@ -91,3 +91,62 @@ pytest                 # 29 Python tests: features, WQI, safety rules, models, a
 cd web && npm test     # 26 Node tests: JS↔Python model parity, Safety Score rules, live engine (offline fixtures), API, phone line, drone agents
 ```
 
+## The pages
+
+| Page | For | Highlights |
+|---|---|---|
+| `/` | Everyone | The story, the 3-tap demo, the six pilot basins with live status, and live numbers |
+| `/explore` | Everyone | A 3D globe coloured by real drinking-water access, with live GDACS floods and the rivers the AI learned from. Tap anywhere and watch the pipeline stream in, then hear the verdict or send it as an SMS |
+| `/call` | People without smartphones | A working phone: DTMF tones, the IVR voice in English or French, live captions, speech input, an SMS at the end. Reports filed by phone reach the dashboard |
+| `/command` | Health districts (administrator) | **Drone swarm command, simulated.** Five rule-based agents (Watch, Planner, Fleet, Analyst, Response) rank the pilot sites, check live flying weather (gusts, rain, visibility) and range, send scouts, samplers, relays and couriers over a 3D Cameroon (Copernicus DEM relief, OpenStreetMap rivers), read a simulated sonde dip on board, and ask a person before any warning or delivery. Ends with a sortie report |
+| `/dashboard` | Utilities, health districts, NGOs | Map of Cameroon, filterable site table, Safety Score with reasons, 16-week history and 16-day ensemble forecast, chemistry estimates with a trust meter, field tests, drought allocation on real GloFAS flows, a **Live sources** tab, alerts with SMS preview |
+| `/field` | Community testers | Log a test in under a minute and get an instant verdict **offline**. Readings queue on the phone and sync when the network returns. |
+| `/alerts` | Households | Type the code painted on the water point (e.g. `DLA-WOU`) to see today's status and advice, or file an anonymous report |
+| `/lab` | Schools, families | *Safe Water Lab*: a 2-minute game that teaches household water treatment |
+
+## Repository layout
+
+```
+JalMaji/
+├── jalmaji/                 Python package: features, WQI, safety score, models, allocation, Cameroon pilot
+├── api/                     FastAPI intelligence service (/v1/...)
+├── web/                     Node.js web app (server, offline assessment, static pages, EN/FR)
+├── scripts/                 train_water_quality.py, build_cameroon_demo.py
+├── data/
+│   ├── south_africa/        EY challenge training data (Landsat + TerraClimate features, 9,319 samples)
+│   └── cameroon/            pilot_sites.json (real names, coordinates, source types)
+├── models/                  Trained model metrics (the .joblib is rebuilt locally)
+├── research/                Original research notebooks (see research/README.md)
+├── docs/                    Architecture, API, model card, data sheet
+├── tests/                   Python tests
+└── PROJECT_BRIEF.md         Problem, solution, AI, stack, business model, X-factor
+```
+
+## Honest numbers
+
+The chemistry model is evaluated with **grouped 5-fold cross-validation by location**. Each test fold contains only rivers the model never saw during training, which is the realistic setting for deploying in a new country.
+
+| Target | R² (log scale) | RMSE |
+|---|---|---|
+| Total alkalinity | 0.26 | 66 mg/L |
+| Electrical conductance | 0.22 | 306 µS/cm |
+| Dissolved reactive phosphorus | 0.05 | 52 µg/L |
+
+These scores are modest. They are the reason JalMaji treats satellite estimates as a **first screen** and lets community field tests always override them. Satellites cannot see bacteria. See [docs/MODEL_CARD.md](docs/MODEL_CARD.md).
+
+**How far the model travels.** The chemistry model learned from 162 South African rivers. Each live estimate reports its *model support*: the share of the model's attention that rests on live inputs inside the training range. It also lists the inputs that were imputed or outside that range, and the distance to the nearest training river. Spectral bands are not read live yet (next step: Sentinel-2 via the Planetary Computer), so they use training medians. Field tests always win.
+
+> ⚠️ **Live data, honest limits.** Every number in the web app comes from public sources at the time shown, or from Field Kit submissions; nothing is simulated, except on `/command`, where the drones and their sensor readings are simulated (clearly labelled) while the sites, scores, weather, terrain and rivers they plan from are live. Simulated readings are never stored as field tests. Country statistics (sanitation, water access, cholera) are national or urban/rural, not local. Outbreak news is country-level. JalMaji supports decisions; it does not replace laboratory confirmation or the health authorities. `data/cameroon/demo.json` (synthetic) is kept only for the Python API's offline `/sites` endpoints and its tests.
+
+## Documentation
+
+- [PROJECT_BRIEF.md](PROJECT_BRIEF.md): problem statement, solution, MVP, AI, tech stack, business model, X-factor, roadmap
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how data flows from pixels to an SMS
+- [docs/API.md](docs/API.md): REST endpoints for the web app and the intelligence API
+- [docs/MODEL_CARD.md](docs/MODEL_CARD.md): models, metrics, limits and intended use
+- [docs/DATA.md](docs/DATA.md): datasets, provenance and licences
+- [CONTRIBUTING.md](CONTRIBUTING.md) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+
+## License
+
+[Apache License 2.0](LICENSE). Parts of `research/01_water_quality_prediction` come from the EY AI & Data Challenge starter kit and keep their original licence and notices. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
