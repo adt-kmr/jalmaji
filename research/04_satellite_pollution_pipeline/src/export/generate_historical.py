@@ -219,3 +219,110 @@ SEASONAL_AMP: dict[str, float] = {
 }
 
 
+def _risk(wqi: float) -> str:
+    for threshold, label in RISK_THRESHOLDS:
+        if wqi >= threshold:
+            return label
+    return "critical"
+
+
+def _generate_river(river_meta: dict, rng: np.random.Generator) -> list[dict]:
+    city    = river_meta["city"]   # unique key e.g. "Odra (Wrocław)"
+    base    = BASE_WQI.get(city, 200.0)
+    amp     = SEASONAL_AMP.get(city, 20.0)
+    n       = len(MONTHS)
+
+    # Slow random walk
+    drift = np.cumsum(rng.normal(0, 1.5, n))
+
+    # Seasonal: WQI dips in summer (July peak runoff / algae for most EU rivers)
+    month_nums = np.array([m.month for m in MONTHS])
+    seasonal = -amp * np.sin(2 * np.pi * (month_nums - 1) / 12)
+
+    # Noise
+    noise = rng.normal(0, 8, n)
+
+    wqi_series = base + drift + seasonal + noise
+
+    # 1–2 pollution spikes
+    n_events = rng.integers(1, 3)
+    for _ in range(n_events):
+        idx  = int(rng.integers(2, n - 2))
+        drop = rng.uniform(35, 60)
+        wqi_series[idx]     -= drop
+        wqi_series[idx + 1] -= drop * 0.5
+
+    wqi_series = np.clip(wqi_series, 60, 340)
+
+    rows = []
+    for i, month in enumerate(MONTHS):
+        wqi = round(float(wqi_series[i]), 1)
+        rows.append({
+            "city":        city,
+            "country":     river_meta["country"],
+            "country_code": river_meta["country_code"],
+            "lat":         float(river_meta["lat"]),
+            "lon":         float(river_meta["lon"]),
+            "date":        month.strftime("%Y-%m-%d"),
+            "wqi":         wqi,
+            "risk_level":  _risk(wqi),
+            "data_source": "synthetic_historical",
+        })
+    return rows
+
+
+def generate() -> pd.DataFrame:
+    all_rows = []
+    for river_meta in RIVERS:
+        seed = sum(ord(c) for c in river_meta["city"])
+        rng  = np.random.default_rng(seed)
+        all_rows.extend(_generate_river(river_meta, rng))
+    return pd.DataFrame(all_rows)
+
+
+def main() -> None:
+    print(f"Generating monthly WQI history: {MONTHS[0].date()} → {MONTHS[-1].date()}")
+    print(f"  Rivers : {len(RIVERS)}")
+    print(f"  Months : {len(MONTHS)}")
+    print(f"  Rows   : {len(RIVERS) * len(MONTHS)}")
+
+    df = generate()
+
+    # Join river water temperature if available
+    if _TEMP_PARQUET.exists():
+        temp_df = pd.read_parquet(_TEMP_PARQUET)[["city", "date", "air_temp_c", "water_temp_c"]]
+        df = df.merge(temp_df, on=["city", "date"], how="left")
+        print(f"  Temperature joined: {df['water_temp_c'].notna().sum()} / {len(df)} rows have temp data")
+    else:
+        df["air_temp_c"]   = None
+        df["water_temp_c"] = None
+        print("  Temperature: river_temperature.parquet not found — run river_temperature.py first")
+
+    df.to_parquet(OUT_PARQUET, index=False)
+    records = df.to_dict(orient="records")
+    with OUT_JSON.open("w", encoding="utf-8") as f:
+        json.dump(records, f, indent=2, ensure_ascii=False)
+
+    print(f"\nSaved → {OUT_PARQUET}")
+    print(f"Saved → {OUT_JSON}")
+
+    print("\n── Stats ────────────────────────────────────────────────────────────")
+    print(f"  WQI range   : {df['wqi'].min():.1f} – {df['wqi'].max():.1f}")
+    print(f"  Risk counts : {df['risk_level'].value_counts().to_dict()}")
+
+    print("\n── Rivers with critical months ──────────────────────────────────────")
+    crit = df[df["risk_level"] == "critical"]["city"].unique()
+    print(f"  {list(crit) if len(crit) else 'none'}")
+
+    print("\n── Risk by country ──────────────────────────────────────────────────")
+    print(df.groupby(["country", "risk_level"]).size().unstack(fill_value=0).to_string())
+
+    print("\n── Sample: Odra (Wrocław) ───────────────────────────────────────────")
+    print(df[df["city"] == "Odra (Wrocław)"][["date", "wqi", "risk_level"]].to_string(index=False))
+
+    print("\n── Sample: Maritsa (Plovdiv) ────────────────────────────────────────")
+    print(df[df["city"] == "Maritsa (Plovdiv)"][["date", "wqi", "risk_level"]].to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()
