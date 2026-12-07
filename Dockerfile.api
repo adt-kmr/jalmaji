@@ -1,0 +1,19 @@
+# JalMaji intelligence API (FastAPI)
+FROM python:3.12-slim
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+COPY pyproject.toml README.md ./
+COPY jalmaji ./jalmaji
+RUN pip install --no-cache-dir ".[xgboost,api]"
+COPY api ./api
+COPY scripts ./scripts
+COPY data ./data
+COPY models ./models
+# The model binary is not committed: train it at build time (no CV) and keep the published CV metrics.
+RUN cp models/water_quality.metrics.json /tmp/metrics.json \
+ && python scripts/train_water_quality.py --no-cv \
+ && cp /tmp/metrics.json models/water_quality.metrics.json
+RUN useradd --create-home jalmaji && chown -R jalmaji /app
+USER jalmaji
+EXPOSE 8000
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
