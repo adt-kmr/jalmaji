@@ -198,3 +198,61 @@ export async function mountTheatre(canvas, labelsEl, { terrain, rivers, onPick, 
     const hit = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshBasicMaterial({ visible: false })); grp.add(hit);
     return { grp, blades, navL, navR, cone, winch, can, halo, hit, accent };
   }
+  function addDrone(d, lat, lon) {
+    const m = makeDrone(d.type); m.grp.position.copy(at(lat, lon, 0.25)); scene.add(m.grp);
+    m.hit.userData.pick = { kind: 'drone', id: d.id }; pickables.push(m.hit);
+    const TN = 260, tp = new Float32Array(TN * 3), tc = new Float32Array(TN * 3);
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('color', new THREE.BufferAttribute(tc, 3)); tg.setDrawRange(0, 0);
+    const trail = new THREE.Line(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9 })); scene.add(trail);
+    const lb = label(`<b>${d.id}</b>`, `lb-drone lt-${d.type}`, (v) => v.copy(m.grp.position).setY(m.grp.position.y + 0.9)); lb.show = false;
+    const rec = { ...m, d, trail, tp, tc, tn: 0, last: null, lb, state: { lat, lon, alt: 0, heading: 0, winch: 0, scanning: false, flying: false } };
+    drones.set(d.id, rec); return rec;
+  }
+  const col3 = new THREE.Color();
+  function setDrone(id, st) {
+    const r = drones.get(id); if (!r) return;
+    Object.assign(r.state, st);
+    const p = at(r.state.lat, r.state.lon, 0.25 + r.state.alt * ALT);
+    r.grp.position.copy(p); r.grp.rotation.y = -r.state.heading;
+    r.lb.show = r.state.flying || selected === id;
+    if (r.state.flying && (!r.last || r.last.distanceTo(p) > 0.25)) {   // trail: newest point first, fading to the background
+      r.tp.copyWithin(3, 0, (r.tp.length - 3)); r.tp[0] = p.x; r.tp[1] = p.y; r.tp[2] = p.z; r.tn = Math.min(r.tn + 1, r.tp.length / 3);
+      const base = col3.set(COLORS[r.d.type]);
+      for (let k = 0; k < r.tn; k++) { const f = 1 - k / r.tn; r.tc[k * 3] = base.r * f + 0.02 * (1 - f); r.tc[k * 3 + 1] = base.g * f + 0.06 * (1 - f); r.tc[k * 3 + 2] = base.b * f + 0.07 * (1 - f); }
+      r.trail.geometry.attributes.position.needsUpdate = true; r.trail.geometry.attributes.color.needsUpdate = true; r.trail.geometry.setDrawRange(0, r.tn); r.last = p.clone();
+    }
+    if (r.winch) {
+      const len = r.state.winch * (r.state.alt * ALT + 0.2);
+      r.winch.visible = r.can.visible = r.state.winch > 0.01;
+      r.winch.geometry.attributes.position.setY(1, -len); r.winch.geometry.attributes.position.needsUpdate = true; r.can.position.y = -len;
+    }
+    if (r.cone) r.cone.material.opacity = r.state.scanning ? 0.16 : 0;
+    const parcel = r.grp.getObjectByName('parcel'); if (parcel) parcel.visible = !!r.state.carrying;
+  }
+  function clearTrail(id) { const r = drones.get(id); if (!r) return; r.tn = 0; r.last = null; r.trail.geometry.setDrawRange(0, 0); }
+
+  // relay links: dashed lines between a relay and the drones/hub it serves
+  const links = new Map();
+  function setLink(key, a, b) {   // a, b: () => Vector3 ; null removes
+    if (!a) { const l = links.get(key); if (l) { scene.remove(l.line); links.delete(key); } return; }
+    if (links.has(key)) return;
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineDashedMaterial({ color: 0xc4a5ff, dashSize: 0.6, gapSize: 0.4, transparent: true, opacity: 0.8 }));
+    scene.add(line); links.set(key, { line, a, b });
+  }
+  const dronePos = (id) => () => drones.get(id)?.grp.position.clone() ?? new THREE.Vector3();
+  const hubPos = (id) => () => hubs.get(id)?.grp.position.clone().setY(hubs.get(id).grp.position.y + 0.6) ?? new THREE.Vector3();
+
+  // parcels dropped by couriers stay where they land, with a small green ring
+  function drop(lat, lon) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.22), new THREE.MeshStandardMaterial({ color: 0x6ee7a0, emissive: 0x6ee7a0, emissiveIntensity: 0.4 }));
+    const p = at(lat, lon, 1.6); m.position.copy(p); m.userData.fall = { y0: p.y, y1: at(lat, lon, 0.1).y, t: 0 }; scene.add(m); drops.push(m);
+  }
+  const drops = [];
+  function ripple(id, on) { const s = sites.get(id); if (s) s.rippling = on ? 1 : 0; }
+  function scanSite(id, on) { const s = sites.get(id); if (s) s.scanning = on ? 1 : 0; }
+  function flashHub(id) { const h = hubs.get(id); if (h) h.flash = 1; }
+
+  // ---------------------------------------------------------------- camera: orbit, pan, zoom, follow
+  const cam = { target: new THREE.Vector3(0, 0, 8), r: 175, theta: -0.35, phi: 0.95 };
+  const goal = { target: cam.target.clone(), r: cam.r, theta: cam.theta, phi: cam.phi };
+  let selected = null, follow = null;
