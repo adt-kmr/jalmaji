@@ -108,3 +108,18 @@ data: ${JSON.stringify(data)}
   }));
   app.get('/api/live/world', wrap(() => engine.world()));
 
+  // JalMaji by phone: the call simulator (JSON) and a real voice line (Africa's Talking voice XML)
+  app.get('/api/ivr/codes', live((req, res) => res.json(ivr.keypadCodes())));
+  app.post('/api/ivr', limit, async (req, res) => {
+    try { await pilot.ready(); } catch { return res.status(503).json({ error: 'Live data is loading, try again in a moment' }); }
+    const b = req.body || {}, lat = num(b.lat), lon = num(b.lon);
+    try {
+      res.json(await ivr.turn(b.session ? String(b.session) : null, b.text ? { text: String(b.text) } : b.digits != null ? String(b.digits) : null,
+        Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : {}));
+    } catch { res.status(502).json({ error: 'A public data source did not answer, try again' }); }
+  });
+  app.post('/api/ivr/voice', express.urlencoded({ extended: false, limit: '8kb' }), async (req, res) => {
+    try { await pilot.ready(); res.type('application/xml').send(await ivr.voiceXml({ sessionId: String(req.body.sessionId || ''), dtmfDigits: req.body.dtmfDigits ? String(req.body.dtmfDigits) : null })); }
+    catch { res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, JalMaji is not available right now.</Say></Response>'); }
+  });
+
