@@ -70,3 +70,96 @@ function renderAgentsKey() {
   const now = performance.now();
   $('#agents-key').innerHTML = ['watch', 'planner', 'fleet', 'analyst', 'response'].map((a) => `<li class="${now - (lastSpoke[a] || -1e9) < 2500 ? 'busy' : ''}"><span class="av a-${a}">${AG[a].icon}</span>${esc(tx(AG[a].name))}</li>`).join('');
 }
+
+// ---------------------------------------------------------------- approvals (human in the loop)
+let apvN = 0;
+function approval({ agent = 'response', title, body = [], sms = null, options = [], onApprove, onHold }) {
+  const id = `apv${++apvN}`;
+  const el = document.createElement('div'); el.className = 'apv'; el.id = id;
+  const draw = () => {
+    if (el.classList.contains('done')) return;
+    el.innerHTML = `<h3><span class="av a-${agent}">${AG[agent].icon}</span>${esc(tx(title))}</h3>${body.map((b) => `<p>${esc(tx(b))}</p>`).join('')}
+      ${sms ? `<div class="sms">${esc(tx(sms))}</div>` : ''}
+      ${options.map((o, k) => `<label><input type="checkbox" data-k="${k}" ${o.checked !== false ? 'checked' : ''}> <span>${esc(tx(o.label))}</span></label>`).join('')}
+      <div class="row"><button type="button" class="ok">${LANG === 'fr' ? 'Approuver' : 'Approve'}</button><button type="button" class="no">${LANG === 'fr' ? 'Attendre' : 'Hold'}</button></div>`;
+    $('.ok', el).onclick = () => { const keys = $$('input[data-k]', el).filter((i) => i.checked).map((i) => options[+i.dataset.k].key); close(LANG === 'fr' ? 'Approuvé' : 'Approved'); onApprove?.(keys); };
+    $('.no', el).onclick = () => { close(LANG === 'fr' ? 'En attente' : 'On hold'); onHold?.(); };
+  };
+  const close = (word) => { el.classList.add('done'); el.innerHTML = `<h3><span class="av a-human">${AG.human.icon}</span>${esc(word)} · ${esc(tx(title))}</h3>`; setTimeout(() => el.remove(), 9000); };
+  el.redraw = draw; draw();
+  $('#approvals').prepend(el); SND.approve();
+  return el;
+}
+
+// ---------------------------------------------------------------- drones: flight legs
+function drain(d, wh) { d.wh += wh; d.battery = Math.max(0, d.battery - (wh / d.battery_wh) * 100); }
+function step(d, dt) {
+  let guard = 0;
+  while (dt > 1e-6 && d.legs.length && guard++ < 30) {
+    const L = d.legs[0];
+    if (!L.started) { L.started = true; L.t = 0; L.onStart?.(d); }
+    let used = 0, done = false;
+    switch (L.k) {
+      case 'call': L.fn(d); done = true; break;
+      case 'wait': used = Math.min(dt, L.dur - L.t); L.t += used; done = L.t >= L.dur - 1e-6; break;
+      case 'until': if (L.test()) done = true; else used = dt; break;
+      case 'alt': { const v = L.rate || 4, need = Math.abs(L.to - d.alt) / v; used = Math.min(dt, need); d.alt += Math.sign(L.to - d.alt) * v * used; if (used >= need - 1e-6) { d.alt = L.to; done = true; } break; }
+      case 'fly': {
+        const v = d.cruise_ms / 1000, dist = kmBetween(d, L.to), need = dist / v; used = Math.min(dt, need);
+        if (dist > 0.01) d.heading = headingTo(d, L.to);
+        const p = toward(d, L.to, v * used); d.lat = p.lat; d.lon = p.lon; d.km += v * used; drain(d, v * used * d.wh_per_km);
+        done = used >= need - 1e-6; break;
+      }
+      case 'orbit': {
+        used = Math.min(dt, L.dur - L.t); L.t += used;
+        const a = (L.t / L.dur) * Math.PI * 4, p = { lat: L.c.lat + L.r * Math.sin(a), lon: L.c.lon + (L.r * Math.cos(a)) / Math.cos(L.c.lat * rad) };
+        d.heading = headingTo(d, p); const mv = kmBetween(d, p); d.lat = p.lat; d.lon = p.lon; d.km += mv; drain(d, mv * d.wh_per_km);
+        done = L.t >= L.dur - 1e-6; break;
+      }
+      case 'winch': used = Math.min(dt, L.dur - L.t); L.t += used; d.winch = L.dir > 0 ? L.t / L.dur : 1 - L.t / L.dur; done = L.t >= L.dur - 1e-6; break;
+      case 'charge': { const r = 100 / 1800, need = (100 - d.battery) / r; used = Math.min(dt, need); d.battery = Math.min(100, d.battery + r * used); done = d.battery >= 99.999; break; }
+      default: done = true;
+    }
+    if (d.alt > 0.5 && !['fly', 'orbit', 'charge', 'call'].includes(L.k)) drain(d, used * HOVER_WH[d.type]);
+    if (d.alt > 0.5) d.air += used;
+    if (done) { d.legs.shift(); L.onEnd?.(d); }
+    dt -= used;
+    if (!done && used === 0) break;
+  }
+  d.phase = d.legs[0]?.ph || (d.alt > 0.5 ? 'hover' : 'parked');
+}
+const busy = (d) => d.legs.some((l) => l.k !== 'charge');
+const homeLegs = (d, extra = {}) => [
+  { k: 'fly', to: d.home, ph: 'return', ...extra },
+  { k: 'alt', to: 0, rate: 3, ph: 'landing' },
+  { k: 'call', fn: () => { scene.flashHub(d.hub); scene.clearTrail(d.id); d.heading = 0; } },
+  { k: 'charge', ph: 'charging' },
+];
+
+// ---------------------------------------------------------------- missions
+function launch(m) {
+  if (m.state !== 'planned') return;
+  const sampler = drones.get(m.drones.sampler);
+  if (!sampler || busy(sampler)) { m.state = 'queued'; m.hold = B('waiting for a free sampler', 'attend un préleveur libre'); return; }
+  const scout = m.drones.scout && drones.get(m.drones.scout), relay = m.drones.relay && drones.get(m.drones.relay);
+  m.useScout = scout && !busy(scout) ? scout : null; m.useRelay = relay && !busy(relay) ? relay : null;
+  if (m.drones.relay && !m.useRelay) m.link = 'store_forward';
+  m.state = 'launched'; m.t_launch = simMs; m.pct = 2;
+  const site = { lat: m.site.lat, lon: m.site.lon };
+
+  if (m.useRelay) {
+    const r = m.useRelay, mid = { lat: (sampler.home.lat + site.lat) / 2, lon: (sampler.home.lon + site.lon) / 2 };
+    r.legs = [{ k: 'wait', dur: 30, ph: 'preflight' }, { k: 'alt', to: ALT.relay, rate: 5, ph: 'takeoff' }, { k: 'fly', to: mid, ph: 'outbound' },
+      { k: 'call', fn: () => { scene.setLink(`${r.id}-h`, scene.dronePos(r.id), scene.hubPos(sampler.hub)); scene.setLink(`${r.id}-s`, scene.dronePos(r.id), scene.dronePos(sampler.id));
+        feed('fleet', B(`${r.id} on station between ${hubs.get(sampler.hub).name} and ${shortName(m.site.name)}: radio link relayed.`, `${r.id} en position entre ${hubs.get(sampler.hub).name} et ${shortName(m.site.name)} : liaison radio relayée.`), 'info'); } },
+      { k: 'until', test: () => m.release, ph: 'station' },
+      { k: 'call', fn: () => { scene.setLink(`${r.id}-h`); scene.setLink(`${r.id}-s`); } }, ...homeLegs(r)];
+  }
+  if (m.useScout) {
+    const s = m.useScout;
+    s.legs = [{ k: 'wait', dur: 30, ph: 'preflight' }, { k: 'alt', to: ALT.scout, rate: 5, ph: 'takeoff' }, { k: 'fly', to: site, ph: 'outbound' },
+      { k: 'call', fn: () => { s.scanning = true; scene.scanSite(m.site_id, true); feed('fleet', B(`${s.id} over ${shortName(m.site.name)}: multispectral survey of the reach.`, `${s.id} au-dessus de ${shortName(m.site.name)} : relevé multispectral du tronçon.`), 'info', { quiet: true }); } },
+      { k: 'orbit', c: site, r: 0.02, dur: 300, ph: 'survey' },
+      { k: 'call', fn: () => { s.scanning = false; scene.scanSite(m.site_id, false); m.surveyDone = true;
+        feed('analyst', m.survey?.note || B('Survey done: sample point chosen.', 'Relevé terminé : point de prélèvement choisi.'), 'flag'); } }, ...homeLegs(s)];
+  }
