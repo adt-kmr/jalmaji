@@ -458,3 +458,65 @@ function showReport() {
 // ---------------------------------------------------------------- boot
 function addDroneState(d, hub, k, n, legs = []) {
   const ang = (k / Math.max(1, n)) * Math.PI * 2, home = { lat: hub.lat + 0.055 * Math.sin(ang), lon: hub.lon + (0.055 * Math.cos(ang)) / Math.cos(hub.lat * rad) };
+  const st = { ...d, home, lat: home.lat, lon: home.lon, alt: 0, heading: 0, battery: 100, km: 0, wh: 0, air: 0, legs, phase: legs[0]?.ph || 'parked', winch: 0, scanning: false, carrying: false };
+  drones.set(d.id, st); scene.addDrone(d, home.lat, home.lon);
+}
+const bootLine = (html, cls = '') => { $('#boot-log').insertAdjacentHTML('beforeend', `<li class="${cls}">${html}</li>`); };
+async function boot() {
+  const fr = LANG === 'fr';
+  bootLine(fr ? '› Connexion aux données pilotes en direct…' : '› Linking to the live pilot data…');
+  const [pl, te, rv, st] = await Promise.allSettled([api('/api/command/plan'), api('/api/command/terrain'),
+    (bootLine(fr ? '› Rivières OpenStreetMap (le premier chargement prend ~20 s)…' : '› OpenStreetMap rivers (first load takes ~20 s)…'), api('/api/command/rivers')), api('/api/sites')]);
+  if (pl.status !== 'fulfilled' || st.status !== 'fulfilled') { bootLine(`✗ ${esc((pl.reason || st.reason)?.message || 'failed')}`, 'bad'); bootLine(fr ? 'Réessayez dans un instant.' : 'Try again in a moment.'); return; }
+  plan = pl.value; sites = st.value;
+  bootLine(`✓ ${sites.length} ${fr ? "points d'eau, scores en direct" : 'water points, live scores'} (${esc((plan.data_as_of || '').slice(11, 16))} UTC)`, 'ok');
+  bootLine(te.status === 'fulfilled' ? `✓ ${fr ? 'Relief' : 'Terrain'}: Copernicus DEM, ${te.value.elevation.length} ${fr ? 'points' : 'points'}` : `✗ ${fr ? 'Relief indisponible : carte plate' : 'Terrain unavailable: flat map'}`, te.status === 'fulfilled' ? 'ok' : 'bad');
+  bootLine(rv.status === 'fulfilled' ? `✓ ${fr ? 'Rivières' : 'Rivers'}: ${rv.value.lines.length} ${fr ? 'tronçons' : 'reaches'} (OpenStreetMap)` : `✗ ${fr ? 'Rivières indisponibles' : 'Rivers unavailable'}`, rv.status === 'fulfilled' ? 'ok' : 'bad');
+  bootLine(plan.weather ? `✓ ${fr ? 'Météo de vol' : 'Flying weather'}: Open-Meteo, ${Object.keys(plan.weather).length} ${fr ? 'bases' : 'hubs'}` : `✗ ${fr ? 'Météo indisponible' : 'Weather unavailable'}`, plan.weather ? 'ok' : 'bad');
+  scene = await mountTheatre($('#theatre'), $('#labels'), { terrain: te.status === 'fulfilled' ? te.value : null, rivers: rv.status === 'fulfilled' ? rv.value : null, onPick: pick, calm });
+  if (!scene) { bootLine(fr ? '✗ Cet appareil ne peut pas dessiner la 3D.' : '✗ This device cannot draw 3D.', 'bad'); return; }
+  for (const h of plan.hubs) { hubs.set(h.id, h); scene.addHub(h, { nofly: plan.weather?.[h.id] && !plan.weather[h.id].go }); }
+  for (const s of sites) scene.addSite({ ...s, short: shortName(s.name) });
+  for (const h of plan.hubs) { const ds = plan.fleet.filter((d) => d.hub === h.id); ds.forEach((d, k) => addDroneState(d, h, k, ds.length)); }
+  for (const m of plan.missions) missions.set(m.id, { ...m, state: m.status === 'go' ? 'planned' : m.status, pct: 0 });
+  bootLine(`✓ ${fr ? 'Agents en ligne' : 'Agents online'}: ${['watch', 'planner', 'fleet', 'analyst', 'response'].map((a) => tx(AG[a].name)).join(' · ')} · ${drones.size} drones`, 'ok');
+  scene.onFrame(tick);
+  scene.intro?.();
+  $('#enter').disabled = false; $('#enter').focus();
+  $('#fleet').onclick = (e) => { const b = e.target.closest('[data-drone]'); if (b) pick({ kind: 'drone', id: b.dataset.drone }); };
+  $('#missions').onclick = (e) => { const b = e.target.closest('[data-ms]'); if (b) pick({ kind: 'site', id: missions.get(b.dataset.ms).site_id }); };
+  renderAgentsKey(); renderFleet(); renderDetail(); renderMissions(true);
+}
+async function enter() {
+  $('#boot').classList.add('gone'); setTimeout(() => { $('#boot').hidden = true; }, 700);
+  scene.overview();
+  for (const [i, l] of plan.log.entries()) setTimeout(() => feed(l.agent, { en: l.en, fr: l.fr }, l.kind, { quiet: i % 2 === 1 }), calm ? 0 : 500 + i * 650);
+  setTimeout(() => { for (const p of plan.proposals) proposePad(p); $('#launch').disabled = false; }, calm ? 0 : 700 + plan.log.length * 650);
+}
+$('#enter').onclick = enter;
+$('#launch').onclick = () => {
+  if (reported) { $('#report').hidden = false; return; }
+  if (launched) return;
+  launched = true; $('#launch').disabled = true; $('#launch').textContent = LANG === 'fr' ? 'Sortie en cours' : 'Sortie flying';
+  feed('human', B('Launched the sortie.', 'Sortie lancée.'), 'decision');
+  let k = 0;
+  for (const m of missions.values()) if (m.state === 'planned' && m.status === 'go' && !m.readyAt) { m.waitTimer = true; timers.push({ at: simMs + (k++) * 30e3, fn: () => { m.waitTimer = false; launch(m); } }); }
+};
+$$('[data-speed]').forEach((b) => (b.onclick = () => { speed = +b.dataset.speed; $$('[data-speed]').forEach((x) => x.classList.toggle('on', x === b)); }));
+$('#pause').onclick = () => { paused = !paused; $('#pause').setAttribute('aria-pressed', String(paused)); };
+$('#auto').onchange = (e) => { auto = e.target.checked; feed('human', auto ? B('Switched to autonomous mode: agents act on their own, except public warnings.', 'Mode autonome : les agents agissent seuls, sauf les avis publics.') : B('Switched to ask-first mode: every action waits for approval.', "Mode « demander d'abord » : chaque action attend une approbation."), 'decision', { quiet: true }); };
+$('#sound').onclick = () => { soundOn = !soundOn; $('#sound').setAttribute('aria-pressed', String(soundOn)); };
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input,textarea,select,button') && e.key !== 'Escape') return;
+  if (e.key === ' ') { e.preventDefault(); $('#pause').click(); }
+  if (e.key === 'Escape') { if (!$('#report').hidden) { $('#report').hidden = true; return; } pick(null); scene?.overview(); }
+  if (e.key === '1') $('[data-speed="10"]').click(); if (e.key === '2') $('[data-speed="60"]').click(); if (e.key === '3') $('[data-speed="240"]').click();
+});
+setInterval(() => {
+  const d = new Date(simMs); $('#clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+  $('#date').textContent = d.toLocaleDateString(LANG === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' }) + (paused ? (LANG === 'fr' ? ' · pause' : ' · paused') : ` · ${speed}×`);
+  if (!plan || !scene) return;
+  renderFleet(); renderDetail(); renderMissions(); renderAgentsKey();
+}, 300);
+onLang(() => { renderFeed(); $$('.apv').forEach((a) => a.redraw?.()); if (plan) { renderFleet(); renderDetail(); renderMissions(true); } });
+boot();
