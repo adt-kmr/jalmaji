@@ -1,0 +1,275 @@
+{
+ "country": "Cameroon",
+ "iso3": "CMR",
+ "note": "Pilot water points. Names, coordinates and source types are real. Everything else is fetched live by web/lib/live.js. The allocation actors are a planning scenario for the drought-allocation game, not measurements.",
+ "sites": [
+  {
+   "id": "DLA-WOU",
+   "name": "Wouri estuary – Bonabéri",
+   "city": "Douala",
+   "region": "Littoral",
+   "basin": "Wouri",
+   "lat": 4.07,
+   "lon": 9.68,
+   "source_type": "river"
+  },
+  {
+   "id": "DLA-MBO",
+   "name": "Mboppi stream – New Bell",
+   "city": "Douala",
+   "region": "Littoral",
+   "basin": "Wouri",
+   "lat": 4.04,
+   "lon": 9.71,
+   "source_type": "spring"
+  },
+  {
+   "id": "EDE-SAN",
+   "name": "Sanaga River – Edéa",
+   "city": "Edéa",
+   "region": "Littoral",
+   "basin": "Sanaga",
+   "lat": 3.8,
+   "lon": 10.13,
+   "source_type": "river",
+   "allocation_scenario": [
+    {
+     "name": "Households & health centres",
+     "priority": 2,
+     "demand": 40.0
+    },
+    {
+     "name": "Smallholder farms",
+     "priority": 1,
+     "demand": 55.0
+    },
+    {
+     "name": "Livestock & fishing",
+     "priority": 1,
+     "demand": 20.0
+    },
+    {
+     "name": "Industry & breweries",
+     "priority": 0,
+     "demand": 70.0
+    },
+    {
+     "name": "Commercial irrigation",
+     "priority": 0,
+     "demand": 60.0
+    }
+   ]
+  },
+  {
+   "id": "YAO-MEF",
+   "name": "Mefou River – Nkolbisson",
+   "city": "Yaoundé",
+   "region": "Centre",
+   "basin": "Nyong",
+   "lat": 3.87,
+   "lon": 11.45,
+   "source_type": "river"
+  },
+  {
+   "id": "MBA-NYO",
+   "name": "Nyong River – Mbalmayo",
+   "city": "Mbalmayo",
+   "region": "Centre",
+   "basin": "Nyong",
+   "lat": 3.52,
+   "lon": 11.5,
+   "source_type": "river",
+   "allocation_scenario": [
+    {
+     "name": "Households & health centres",
+     "priority": 2,
+     "demand": 40.0
+    },
+    {
+     "name": "Smallholder farms",
+     "priority": 1,
+     "demand": 55.0
+    },
+    {
+     "name": "Livestock & fishing",
+     "priority": 1,
+     "demand": 20.0
+    },
+    {
+     "name": "Industry & breweries",
+     "priority": 0,
+     "demand": 70.0
+    },
+    {
+     "name": "Commercial irrigation",
+     "priority": 0,
+     "demand": 60.0
+    }
+   ]
+  },
+  {
+   "id": "KRI-LOB",
+   "name": "Lobé River – Kribi",
+   "city": "Kribi",
+   "region": "South",
+   "basin": "Lobé",
+   "lat": 2.95,
+   "lon": 9.91,
+   "source_type": "river"
+  },
+  {
+   "id": "LIM-CHP",
+   "name": "Coastal springs – Limbe",
+   "city": "Limbe",
+   "region": "South-West",
+   "basin": "Coastal",
+   "lat": 4.02,
+   "lon": 9.2,
+   "source_type": "spring"
+  },
+  {
+   "id": "BAM-MEZ",
+   "name": "Mezam River – Bamenda",
+   "city": "Bamenda",
+   "region": "North-West",
+   "basin": "Cross",
+   "lat": 5.96,
+   "lon": 10.15,
+   "source_type": "river"
+  },
+  {
+   "id": "BAF-NOU",
+   "name": "Noun valley – Bafoussam",
+   "city": "Bafoussam",
+   "region": "West",
+   "basin": "Sanaga",
+   "lat": 5.48,
+   "lon": 10.42,
+   "source_type": "reservoir"
+  },
+  {
+   "id": "BER-LOM",
+   "name": "Lom River – Bertoua",
+   "city": "Bertoua",
+   "region": "East",
+   "basin": "Sanaga",
+   "lat": 4.58,
+   "lon": 13.68,
+   "source_type": "river"
+  },
+  {
+   "id": "NGA-VIN",
+   "name": "Vina River – Ngaoundéré",
+   "city": "Ngaoundéré",
+   "region": "Adamawa",
+   "basin": "Benue",
+   "lat": 7.32,
+   "lon": 13.58,
+   "source_type": "river"
+  },
+  {
+   "id": "GAR-BEN",
+   "name": "Benue River – Garoua",
+   "city": "Garoua",
+   "region": "North",
+   "basin": "Benue",
+   "lat": 9.3,
+   "lon": 13.4,
+   "source_type": "river",
+   "allocation_scenario": [
+    {
+     "name": "Households & health centres",
+     "priority": 2,
+     "demand": 40.0
+    },
+    {
+     "name": "Smallholder farms",
+     "priority": 1,
+     "demand": 55.0
+    },
+    {
+     "name": "Livestock & fishing",
+     "priority": 1,
+     "demand": 20.0
+    },
+    {
+     "name": "Industry & breweries",
+     "priority": 0,
+     "demand": 70.0
+    },
+    {
+     "name": "Commercial irrigation",
+     "priority": 0,
+     "demand": 60.0
+    }
+   ]
+  },
+  {
+   "id": "LAG-RES",
+   "name": "Lagdo reservoir",
+   "city": "Lagdo",
+   "region": "North",
+   "basin": "Benue",
+   "lat": 9.06,
+   "lon": 13.73,
+   "source_type": "reservoir"
+  },
+  {
+   "id": "MAR-TSA",
+   "name": "Mayo Tsanaga – Maroua",
+   "city": "Maroua",
+   "region": "Far North",
+   "basin": "Lake Chad",
+   "lat": 10.59,
+   "lon": 14.32,
+   "source_type": "river"
+  },
+  {
+   "id": "KOU-LOG",
+   "name": "Logone River – Kousséri",
+   "city": "Kousséri",
+   "region": "Far North",
+   "basin": "Lake Chad",
+   "lat": 12.08,
+   "lon": 15.03,
+   "source_type": "river",
+   "allocation_scenario": [
+    {
+     "name": "Households & health centres",
+     "priority": 2,
+     "demand": 40.0
+    },
+    {
+     "name": "Smallholder farms",
+     "priority": 1,
+     "demand": 55.0
+    },
+    {
+     "name": "Livestock & fishing",
+     "priority": 1,
+     "demand": 20.0
+    },
+    {
+     "name": "Industry & breweries",
+     "priority": 0,
+     "demand": 70.0
+    },
+    {
+     "name": "Commercial irrigation",
+     "priority": 0,
+     "demand": 60.0
+    }
+   ]
+  },
+  {
+   "id": "BLA-LCH",
+   "name": "Lake Chad shore – Blangoua",
+   "city": "Blangoua",
+   "region": "Far North",
+   "basin": "Lake Chad",
+   "lat": 12.77,
+   "lon": 14.56,
+   "source_type": "lake"
+  }
+ ]
+}
