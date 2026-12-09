@@ -1,4 +1,4 @@
-// JalMaji Ops console: watches the autonomous water-operations pipeline (lib/ops) work.
+// Aquora Ops console: watches the autonomous water-operations pipeline (lib/ops) work.
 // The server owns the clock and the agents; this page polls the state once a second, draws the water
 // points with their live telemetry, the agents' log, the device bus, and the approvals a person gives.
 import { $, $$, api, esc, initPage, LANG, onLang, announce, t } from '/common.js';

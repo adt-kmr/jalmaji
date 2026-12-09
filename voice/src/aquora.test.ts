@@ -1,7 +1,7 @@
-// Runs without installing anything: node --test src/jalmaji.test.ts (Node 22.18+ strips the types).
+// Runs without installing anything: node --test src/aquora.test.ts (Node 22.18+ strips the types).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createJalMaji, forVoice } from './jalmaji.ts';
+import { createAquora, forVoice } from './aquora.ts';
 
 function fakeFetch(reply: unknown, seen: { url?: string; body?: any }[] = []) {
   return (async (url: string, init?: { body?: string }) => {
@@ -12,7 +12,7 @@ function fakeFetch(reply: unknown, seen: { url?: string; body?: any }[] = []) {
 
 test('tools post to the shared assistant on the voice channel', async () => {
   const seen: { url?: string; body?: any }[] = [];
-  const jm = createJalMaji({ baseUrl: 'http://x:3000/', fetchImpl: fakeFetch({ lang: 'en', messages: [{ text: 'ok' }] }, seen) });
+  const jm = createAquora({ baseUrl: 'http://x:3000/', fetchImpl: fakeFetch({ lang: 'en', messages: [{ text: 'ok' }] }, seen) });
   await jm.ask('u1', 'Edéa');
   await jm.howToUse('u1');
   await jm.report('u1', 'smell');
@@ -27,7 +27,7 @@ test('tools post to the shared assistant on the voice channel', async () => {
 });
 
 test('the caller id is a token, never the phone number', () => {
-  const jm = createJalMaji({ fetchImpl: fakeFetch({}) });
+  const jm = createAquora({ fetchImpl: fakeFetch({}) });
   const id = jm.userId('+237699000000');
   assert.match(id, /^v[0-9a-z]+$/);
   assert.ok(!id.includes('699'));
@@ -47,6 +47,6 @@ test('replies are cleaned for speech', () => {
 });
 
 test('a failing server surfaces as an error the tool turns into the safe default', async () => {
-  const jm = createJalMaji({ fetchImpl: (async () => ({ ok: false, status: 503 })) as unknown as typeof fetch });
+  const jm = createAquora({ fetchImpl: (async () => ({ ok: false, status: 503 })) as unknown as typeof fetch });
   await assert.rejects(jm.ask('u', 'x'), /503/);
 });

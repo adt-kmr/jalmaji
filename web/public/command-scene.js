@@ -1,4 +1,4 @@
-// The JalMaji Command theatre: Cameroon in 3D, with the swarm flying over it.
+// The Aquora Command theatre: Cameroon in 3D, with the swarm flying over it.
 // Relief: Copernicus DEM (Open-Meteo elevation API). Rivers: OpenStreetMap. Border: Natural Earth.
 // Drones, beacons and effects are drawn here; the simulation that moves them lives in command.js.
 // Scale: 1 unit = 10 km on the ground. Relief is exaggerated and drones are not to scale, so they can be seen.

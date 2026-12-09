@@ -1,4 +1,4 @@
-// The JalMaji planet: a three.js globe painted with live public data.
+// The Aquora planet: a three.js globe painted with live public data.
 // Countries are coloured by the share of people with at least basic drinking water (World Bank / JMP),
 // red rings pulse where GDACS reports a flood right now, gold dots are the rivers the AI learned from,
 // and a light beam marks the place being checked. Drag to turn, scroll to zoom, click to check a place.

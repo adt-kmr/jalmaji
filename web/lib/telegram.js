@@ -1,4 +1,4 @@
-// JalMaji on Telegram. A thin channel over the shared assistant: it turns Telegram updates into
+// Aquora on Telegram. A thin channel over the shared assistant: it turns Telegram updates into
 // { text | location | action } and renders the assistant's messages (inline buttons, a "send my
 // location" keyboard, map pins). No SDK: the Bot API is plain HTTPS + JSON.
 //
@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 
 export function createTelegram({ token, assistant, webhookUrl = null, fetchImpl = globalThis.fetch, log = console, pollTimeout = 30 }) {
   const api = `https://api.telegram.org/bot${token}`;
-  const secret = createHash('sha256').update(`jalmaji:${token}`).digest('hex').slice(0, 32);
+  const secret = createHash('sha256').update(`aquora:${token}`).digest('hex').slice(0, 32);
   let offset = 0, running = false, me = null;
 
   async function call(method, body = {}) {
@@ -59,7 +59,7 @@ export function createTelegram({ token, assistant, webhookUrl = null, fetchImpl 
   async function setup() {
     me = await call('getMe');
     for (const lang of ['en', 'fr']) await call('setMyCommands', { commands: [{ command: 'start', description: lang === 'fr' ? 'Commencer' : 'Start' }, ...assistant.commands(lang)], ...(lang === 'fr' ? { language_code: 'fr' } : {}) });
-    await call('setMyDescription', { description: 'JalMaji tells you if your water is safe and exactly what to do with it — drinking, cooking, babies, washing. Send your location to start. 🇨🇲 EN/FR' }).catch(() => {});
+    await call('setMyDescription', { description: 'Aquora tells you if your water is safe and exactly what to do with it — drinking, cooking, babies, washing. Send your location to start. 🇨🇲 EN/FR' }).catch(() => {});
     assistant.onNotify('tg', (chat, msgs) => send(chat, msgs));
     return me;
   }

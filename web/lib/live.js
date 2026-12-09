@@ -1,8 +1,8 @@
-// JalMaji live intelligence engine: real public data in, one explainable verdict out, for any point on Earth.
+// Aquora live intelligence engine: real public data in, one explainable verdict out, for any point on Earth.
 //
 //   SENSE    Open-Meteo (ERA5 reanalysis, GFS ensemble forecast), GloFAS river discharge, World Bank WDI,
 //            WHO GHO cholera reports, WHO Disease Outbreak News, GDACS flood alerts
-//   PREDICT  the JalMaji XGBoost chemistry model (lib/xgb.js) on this month's climate
+//   PREDICT  the Aquora XGBoost chemistry model (lib/xgb.js) on this month's climate
 //   VERIFY   community Field Kit tests, when a monitor has tested this water point recently
 //   ACT      the Safety Score (lib/risk.js), a 16-day forecast band, plain-language advice
 //
@@ -16,7 +16,7 @@ import { safetyScore } from './risk.js';
 import { wqi as wqiOf } from './assess.js';
 import { loadModel, predict, nearestTrainingSite } from './xgb.js';
 
-const UA = 'JalMaji/0.2 (open-source water-safety prototype; https://github.com/)';
+const UA = 'Aquora/0.2 (open-source water-safety prototype; https://github.com/)';
 const H = 3600e3, D = 24 * H;
 
 // ------------------------------------------------------------------ fetching, caching, rate limiting

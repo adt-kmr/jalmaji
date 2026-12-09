@@ -21,7 +21,7 @@ test:           ## All tests
 	cd web && npm test
 
 lint:
-	ruff check jalmaji api scripts tests
+	ruff check aquora api scripts tests
 
 docker:
 	docker compose up --build

@@ -1,4 +1,4 @@
-"""Time-series feature engineering for JalMaji research sensor data.
+"""Time-series feature engineering for Aquora research sensor data.
 
 All functions accept a DataFrame and return a new DataFrame with additional
 columns appended. The original DataFrame is never mutated.

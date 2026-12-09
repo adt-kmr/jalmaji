@@ -3,7 +3,7 @@
 Ported from the quantile-random-forest approach in ``research/02_streamflow_forecasting``: rather
 than one number, predict the P10 / P50 / P90 of next week's discharge from rainfall, evaporation,
 soil moisture and recent flow. Low-flow quantiles drive the drought crisis level used by
-:mod:`jalmaji.allocation`; high-flow quantiles drive flood / overflow warnings (latrine flooding
+:mod:`aquora.allocation`; high-flow quantiles drive flood / overflow warnings (latrine flooding
 is a major contamination route in Douala and the Far North).
 
 Uses a quantile-loss gradient-boosting model (pure scikit-learn) so it runs everywhere; the

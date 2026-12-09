@@ -1,11 +1,11 @@
-// JalMaji web chat. It speaks to POST /api/assistant, the same brain as the Telegram bot (lib/assistant.js),
+// Aquora web chat. It speaks to POST /api/assistant, the same brain as the Telegram bot (lib/assistant.js),
 // so every feature added there shows up here and in Telegram at once.
 import { $, api, esc, initPage, LANG, onLang, announce, t } from '/common.js';
 
 initPage();
 const log = $('#log'), input = $('#ch-in');
 let user;
-try { user = localStorage.getItem('jalmaji.chat') || ''; if (!user) { user = `w${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`; localStorage.setItem('jalmaji.chat', user); } }
+try { user = localStorage.getItem('aquora.chat') || ''; if (!user) { user = `w${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`; localStorage.setItem('aquora.chat', user); } }
 catch { user = `w${Math.random().toString(36).slice(2, 14)}`; }
 
 function bubble(cls, html) {
@@ -55,8 +55,8 @@ drawTry(); onLang(drawTry);
 
 api('/api/assistant/features').then((f) => {
   if (f.telegram && f.telegram !== 'starting') { const a = $('#tg'); a.href = `https://t.me/${encodeURIComponent(f.telegram)}`; a.hidden = false; }
-  $('#model').textContent = f.model ? t('Conversation: open-source model {m}, running on our own server. Water verdicts always come from the JalMaji engine, never from the model.', { m: f.model.model })
-    : t('Conversation: rule-based reader. Water verdicts come from the JalMaji engine.');
+  $('#model').textContent = f.model ? t('Conversation: open-source model {m}, running on our own server. Water verdicts always come from the Aquora engine, never from the model.', { m: f.model.model })
+    : t('Conversation: rule-based reader. Water verdicts come from the Aquora engine.');
 }).catch(() => {});
 
 send({ text: '/start' });

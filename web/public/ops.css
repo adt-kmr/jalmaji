@@ -1,4 +1,4 @@
-/* JalMaji Ops: the autonomous water-operations room (dark, shares tokens with Command). */
+/* Aquora Ops: the autonomous water-operations room (dark, shares tokens with Command). */
 .ops-body{overflow:auto;height:auto;min-height:100vh;background:var(--c-bg)}
 html:has(.ops-body){background:#050f12}
 .ops-body .l-nav a{background:transparent}

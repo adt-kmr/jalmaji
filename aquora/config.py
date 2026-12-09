@@ -12,8 +12,8 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = Path(os.getenv("JALMAJI_DATA_DIR", ROOT / "data"))
-MODELS_DIR = Path(os.getenv("JALMAJI_MODELS_DIR", ROOT / "models"))
+DATA_DIR = Path(os.getenv("AQUORA_DATA_DIR", ROOT / "data"))
+MODELS_DIR = Path(os.getenv("AQUORA_MODELS_DIR", ROOT / "models"))
 SOUTH_AFRICA_DIR = DATA_DIR / "south_africa"
 CAMEROON_DIR = DATA_DIR / "cameroon"
 

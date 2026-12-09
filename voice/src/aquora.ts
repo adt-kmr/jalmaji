@@ -1,4 +1,4 @@
-// A small client for the JalMaji server, used by the voice agent's tools.
+// A small client for the Aquora server, used by the voice agent's tools.
 // Every fact the voice agent speaks comes from here: the same assistant that answers on Telegram,
 // the web chat and the keypad phone line (POST /api/assistant). The voice model only talks.
 // No dependencies, so it runs and is tested without installing LiveKit.
@@ -9,7 +9,7 @@ export interface AssistantReply { lang: 'en' | 'fr'; messages: AssistantMessage[
 
 export type ReportKind = 'smell' | 'colour' | 'illness' | 'broken' | 'dry';
 
-export interface JalMajiOptions {
+export interface AquoraOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
@@ -31,7 +31,7 @@ export function forVoice(reply: AssistantReply, maxChars = 900): string {
   return text.length > maxChars ? `${text.slice(0, text.lastIndexOf('.', maxChars) + 1 || maxChars)}` : text;
 }
 
-export function createJalMaji({ baseUrl = process.env.JALMAJI_URL ?? 'http://127.0.0.1:3000', fetchImpl = fetch, timeoutMs = 45000 }: JalMajiOptions = {}) {
+export function createAquora({ baseUrl = process.env.AQUORA_URL ?? 'http://127.0.0.1:3000', fetchImpl = fetch, timeoutMs = 45000 }: AquoraOptions = {}) {
   const root = baseUrl.replace(/\/+$/, '');
 
   async function post(user: string, body: Record<string, unknown>): Promise<AssistantReply> {
@@ -44,14 +44,14 @@ export function createJalMaji({ baseUrl = process.env.JALMAJI_URL ?? 'http://127
         body: JSON.stringify({ user, channel: 'voice', ...body }),
         signal: ctl.signal,
       });
-      if (!r.ok) throw new Error(`JalMaji answered ${r.status}`);
+      if (!r.ok) throw new Error(`Aquora answered ${r.status}`);
       return (await r.json()) as AssistantReply;
     } finally {
       clearTimeout(timer);
     }
   }
 
-  /** The caller's id on the JalMaji side: a hash-like token, never the phone number itself. */
+  /** The caller's id on the Aquora side: a hash-like token, never the phone number itself. */
   const userId = (callerId: string) => `v${[...callerId].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
 
   return {
@@ -74,4 +74,4 @@ export function createJalMaji({ baseUrl = process.env.JALMAJI_URL ?? 'http://127
     },
   };
 }
-export type JalMaji = ReturnType<typeof createJalMaji>;
+export type Aquora = ReturnType<typeof createAquora>;

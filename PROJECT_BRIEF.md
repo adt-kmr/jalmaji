@@ -1,13 +1,13 @@
-# JalMaji: Project Brief
+# Aquora: Project Brief
 
 **Every drop, known.** An AI water-safety early-warning system for Cameroon, built to scale across Africa.
 
 | | |
 |---|---|
 | **Theme** | UN Sustainable Development Goal 6: Clean Water and Sanitation (targets 6.1, 6.3, 6.4, 6.5) |
-| **Name** | *Jal* (जल, Hindi) + *Maji* (Swahili): both mean "water". The name comes from an India–Africa partnership and points to one shared goal. |
+| **Name** | *Aqua* (Latin, water) + *aurora* (dawn): a new dawn for safe water. Team: **Blue Ripples**. |
 | **Pilot country** | Cameroon: 16 water points, 10 regions, 6 river basins |
-| **Stage** | Working MVP. Models, API, web app and offline Field Kit work end to end; the 16-site pilot runs on live public data (the research series in `jalmaji/cameroon.py` stay synthetic) |
+| **Stage** | Working MVP. Models, API, web app and offline Field Kit work end to end; the 16-site pilot runs on live public data (the research series in `aquora/cameroon.py` stay synthetic) |
 | **Users** | Water utilities, district health teams, NGOs and donors, community testers, households |
 
 ---
@@ -32,11 +32,11 @@ Figures below are approximate. Exact values, years and links are in [§12 Source
 
 ### Why it matters across Africa
 
-Sub-Saharan Africa has **the largest number of people without basic drinking water of any region, roughly 400 million people** (JMP). Diarrhoeal disease from unsafe water, sanitation and hygiene remains a leading cause of death in children under five. The same pattern of rain, contamination, outbreak and late response repeats from the Lake Chad basin to the Great Lakes. The same data that JalMaji uses exists everywhere: free satellite imagery, global climate grids, DHIS2 health reporting and community volunteers.
+Sub-Saharan Africa has **the largest number of people without basic drinking water of any region, roughly 400 million people** (JMP). Diarrhoeal disease from unsafe water, sanitation and hygiene remains a leading cause of death in children under five. The same pattern of rain, contamination, outbreak and late response repeats from the Lake Chad basin to the Great Lakes. The same data that Aquora uses exists everywhere: free satellite imagery, global climate grids, DHIS2 health reporting and community volunteers.
 
 ### Who feels the problem
 
-| Stakeholder | Today | With JalMaji |
+| Stakeholder | Today | With Aquora |
 |---|---|---|
 | **Household** | Guesses from colour and smell. Clear water can still carry cholera. | Types the water-point code, or receives an SMS: *"Boil first, because heavy rain and bacteria were found."* |
 | **Community tester / health volunteer** | Paper forms, no feedback, results lost | Instant verdict on the phone, even offline; readings sync when the network returns |
@@ -48,7 +48,7 @@ Sub-Saharan Africa has **the largest number of people without basic drinking wat
 
 ## 2. The solution
 
-JalMaji is a **water-safety intelligence layer**. It reads four kinds of signal, turns them into one explainable **Safety Score** per water point, and delivers a clear action to the people who need it.
+Aquora is a **water-safety intelligence layer**. It reads four kinds of signal, turns them into one explainable **Safety Score** per water point, and delivers a clear action to the people who need it.
 
 ```
  SENSE                      PREDICT                     VERIFY                    ACT
@@ -73,13 +73,13 @@ JalMaji is a **water-safety intelligence layer**. It reads four kinds of signal,
 
 | Component | Status | Detail |
 |---|---|---|
-| Chemistry model | ✅ trained | XGBoost, 3 targets, 9,319 samples, grouped CV by location ([`jalmaji/models/water_quality.py`](jalmaji/models/water_quality.py)) |
-| Water Quality Index | ✅ | 9 parameters, weighted by WHO guidance, E. coli cap ([`jalmaji/wqi.py`](jalmaji/wqi.py)) |
-| Safety Score | ✅ | 6 signals, 4 levels, drivers, EN/FR advice, confidence, hard safety rules ([`jalmaji/risk.py`](jalmaji/risk.py)) |
-| Anomaly detection | ✅ | Per-site IsolationForest that names the parameter behind each flag ([`jalmaji/models/anomaly.py`](jalmaji/models/anomaly.py)) |
-| WQI forecaster | ✅ | Quantile GBM, P10/P50/P90 out to 30 days ([`jalmaji/models/forecaster.py`](jalmaji/models/forecaster.py)) |
-| Streamflow + allocation | ✅ | Quantile flow model, crisis levels, quota + incentive game ([`jalmaji/models/streamflow.py`](jalmaji/models/streamflow.py), [`jalmaji/allocation.py`](jalmaji/allocation.py)) |
-| Cameroon pilot | ✅ synthetic | 16 real sites, simulated series, a simulated discharge event at Edéa ([`jalmaji/cameroon.py`](jalmaji/cameroon.py)) |
+| Chemistry model | ✅ trained | XGBoost, 3 targets, 9,319 samples, grouped CV by location ([`aquora/models/water_quality.py`](aquora/models/water_quality.py)) |
+| Water Quality Index | ✅ | 9 parameters, weighted by WHO guidance, E. coli cap ([`aquora/wqi.py`](aquora/wqi.py)) |
+| Safety Score | ✅ | 6 signals, 4 levels, drivers, EN/FR advice, confidence, hard safety rules ([`aquora/risk.py`](aquora/risk.py)) |
+| Anomaly detection | ✅ | Per-site IsolationForest that names the parameter behind each flag ([`aquora/models/anomaly.py`](aquora/models/anomaly.py)) |
+| WQI forecaster | ✅ | Quantile GBM, P10/P50/P90 out to 30 days ([`aquora/models/forecaster.py`](aquora/models/forecaster.py)) |
+| Streamflow + allocation | ✅ | Quantile flow model, crisis levels, quota + incentive game ([`aquora/models/streamflow.py`](aquora/models/streamflow.py), [`aquora/allocation.py`](aquora/allocation.py)) |
+| Cameroon pilot | ✅ synthetic | 16 real sites, simulated series, a simulated discharge event at Edéa ([`aquora/cameroon.py`](aquora/cameroon.py)) |
 | Intelligence API | ✅ | FastAPI: `/v1/wqi`, `/v1/score`, `/v1/predict/chemistry`, `/v1/anomaly`, `/v1/allocation/simulate`, `/v1/sites`, `/v1/alerts`, `/v1/model/card` |
 | Operations dashboard | ✅ | Map, table, score breakdown, forecast chart, chemistry, field tests, drought slider, SMS preview |
 | Field Kit (offline) | ✅ | Same assessment rules on the phone; local queue; sync when back online |
@@ -105,13 +105,13 @@ JalMaji is a **water-safety intelligence layer**. It reads four kinds of signal,
 |---|---|---|
 | **EY AI & Data Challenge: water quality (South Africa)** | Training data for the chemistry model | 9,319 samples, 162 river locations, 2011–2015. Targets: total alkalinity, electrical conductance, dissolved reactive phosphorus. Joined with Landsat and TerraClimate features. Found in `data/south_africa/`. |
 | **Landsat 8/9 Collection 2 L2** (USGS, via Microsoft Planetary Computer) | Spectral features | Bands blue, green, red, NIR, SWIR1, SWIR2 → MNDWI, NDTI, NDSSI, NDVI, chlorophyll proxies |
-| **Sentinel-2 L2A** (ESA Copernicus) | Higher-resolution alternative | Band mapping to Landsat in [`jalmaji/features.py`](jalmaji/features.py) (`SENTINEL2_TO_LANDSAT`) |
+| **Sentinel-2 L2A** (ESA Copernicus) | Higher-resolution alternative | Band mapping to Landsat in [`aquora/features.py`](aquora/features.py) (`SENTINEL2_TO_LANDSAT`) |
 | **TerraClimate** (monthly, ~4 km) | Climate features | Precipitation, PET, runoff, soil moisture, Tmax/Tmin, wind |
 | **Streamflow time series** | Research for the streamflow model and allocation thresholds | See `research/02_streamflow_forecasting` |
 | **Community field tests** | Ground truth and override | pH, turbidity, E. coli (H2S strip / Colilert), free chlorine, conductivity, nitrate, DO, temperature |
 | **District health data (DHIS2)** | Outbreak signal | Weekly totals of acute watery diarrhoea and cholera per health district only; no individual records |
 | **WHO/UNICEF JMP** | Sanitation coverage priors | Share of the population with at least basic sanitation |
-| **Cameroon pilot (synthetic)** | Demonstration | Real site names and coordinates; series, tests, populations and cases generated by `jalmaji/cameroon.py` |
+| **Cameroon pilot (synthetic)** | Demonstration | Real site names and coordinates; series, tests, populations and cases generated by `aquora/cameroon.py` |
 
 Deployment path for Cameroon: replace the synthetic generator with (a) live Landsat/Sentinel-2 extraction, already prototyped in `research/01` and `research/04`; (b) Field Kit submissions; (c) a DHIS2 export from the Ministry of Public Health (MINSANTE); (d) gauge data from the water ministry (MINEE) and the utility (CAMWATER).
 
@@ -135,7 +135,7 @@ Deployment path for Cameroon: replace the synthetic generator with (a) live Land
 | Electrical conductance | **0.218** | 0.200 | 305.8 µS/cm |
 | Dissolved reactive phosphorus | **0.053** | −0.034 | 51.8 µg/L |
 
-**What this means.** Satellites can explain about a quarter of the variance in alkalinity and conductivity on unseen rivers, enough to rank sites and spot trends. Phosphorus is close to unpredictable from space at this resolution. JalMaji therefore **never uses the chemistry model alone**: it is one 22%-weighted signal in the Safety Score, it is labelled "satellite-based", and field tests override it. The most important features are temperature range, soil moisture, soil-wash and turbidity indices, which is physically plausible: run-off brings dissolved solids.
+**What this means.** Satellites can explain about a quarter of the variance in alkalinity and conductivity on unseen rivers, enough to rank sites and spot trends. Phosphorus is close to unpredictable from space at this resolution. Aquora therefore **never uses the chemistry model alone**: it is one 22%-weighted signal in the Safety Score, it is labelled "satellite-based", and field tests override it. The most important features are temperature range, soil moisture, soil-wash and turbidity indices, which is physically plausible: run-off brings dissolved solids.
 
 ### 5.2 Water Quality Index
 
@@ -145,7 +145,7 @@ A weighted arithmetic index from 0 to 100. Each parameter gets a sub-index betwe
 - **Rule:** any detectable E. coli caps the WQI at 45.
 - **Bands:** excellent ≥ 80, good ≥ 60, fair ≥ 40, poor ≥ 20, very poor below 20.
 
-### 5.3 JalMaji Safety Score
+### 5.3 Aquora Safety Score
 
 The Safety Score fuses six signals, each scored 0–1 for risk:
 
@@ -232,7 +232,7 @@ The nominal P10–P90 coverage is 0.80; the observed 0.63–0.70 means the inter
 
 ## 7. Business model and revenue
 
-JalMaji is designed as a **public-good core with paid services on top**. Communities never pay to see whether their water is safe; institutions pay for monitoring, integration and insight.
+Aquora is designed as a **public-good core with paid services on top**. Communities never pay to see whether their water is safe; institutions pay for monitoring, integration and insight.
 
 ### Customers and offers
 
@@ -271,15 +271,15 @@ Grants and challenge prizes (water, climate and health innovation funds) for the
 
 ---
 
-## 8. X-factor: why JalMaji is different
+## 8. X-factor: why Aquora is different
 
-1. **Space, people and clinics in one score.** Most tools do only one of these: remote sensing, sensor networks or disease surveillance. JalMaji fuses all three into one explainable number with a clear action.
+1. **Space, people and clinics in one score.** Most tools do only one of these: remote sensing, sensor networks or disease surveillance. Aquora fuses all three into one explainable number with a clear action.
 2. **Safety rules no model can override.** Bacteria always win. A model can never call water safe when E. coli is present. That makes the system trustworthy for public health, not just accurate on average.
-3. **Honest AI.** Validated on rivers it has never seen, metrics published as they are, uncertainty bands on every forecast, confidence on every score. Many demos inflate accuracy with leaky random splits; JalMaji does not.
+3. **Honest AI.** Validated on rivers it has never seen, metrics published as they are, uncertainty bands on every forecast, confidence on every score. Many demos inflate accuracy with leaky random splits; Aquora does not.
 4. **Built for the last mile.** Works offline, bilingual EN/FR, alerts that fit in 160 characters, no app-store install, no heavy framework. It runs on a district laptop and a basic phone.
-5. **From alert to fair decision.** Beyond "is it safe?", JalMaji also answers "who gets water in a drought?" with a transparent game-theory model that protects drinking water and clinics first. This matters in the Lake Chad basin, where water scarcity drives conflict.
+5. **From alert to fair decision.** Beyond "is it safe?", Aquora also answers "who gets water in a drought?" with a transparent game-theory model that protects drinking water and clinics first. This matters in the Lake Chad basin, where water scarcity drives conflict.
 6. **Community ownership.** Local testers are the ground truth, and their readings override the AI. The *Safe Water Lab* game teaches treatment at home, so the system builds capacity instead of dependency.
-7. **India–Africa DNA.** The name and the approach bring South–South lessons, such as India's Jal Jeevan Mission field-test-kit model and its community water committees, to African water challenges.
+7. **India–Africa DNA.** The approach brings South–South lessons, such as India's Jal Jeevan Mission field-test-kit model and its community water committees, to African water challenges.
 
 ---
 
@@ -287,7 +287,7 @@ Grants and challenge prizes (water, climate and health innovation funds) for the
 
 | Metric | How it is measured |
 |---|---|
-| Lead time of warnings | Days between a JalMaji alert and the rise in district cases or a lab-confirmed contamination |
+| Lead time of warnings | Days between a Aquora alert and the rise in district cases or a lab-confirmed contamination |
 | Coverage | Water points with a fresh score (≤ 30 days) / total water points |
 | Tests logged | Field Kit submissions per tester per month |
 | Action rate | Alerts followed by an action (chlorination, notice, repair) within 48 h |
@@ -339,4 +339,4 @@ Figures quoted in this brief are approximate and should be checked against the l
 
 ---
 
-*JalMaji is decision support. It does not replace laboratory confirmation or the instructions of the health authorities.*
+*Aquora is decision support. It does not replace laboratory confirmation or the instructions of the health authorities.*

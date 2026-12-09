@@ -145,7 +145,7 @@ function fakeBot() {
   const fetchImpl = async (url, init) => {
     const method = url.split('/').pop(), body = JSON.parse(init.body || '{}');
     calls.push({ method, body });
-    const result = method === 'getMe' ? { id: 1, username: 'JalMajiBot' } : method === 'getUpdates' ? [] : true;
+    const result = method === 'getMe' ? { id: 1, username: 'AquoraBot' } : method === 'getUpdates' ? [] : true;
     return { ok: true, status: 200, json: async () => ({ ok: true, result }) };
   };
   return { calls, fetchImpl };

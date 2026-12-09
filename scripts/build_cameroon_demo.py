@@ -7,7 +7,7 @@ For each of the 16 pilot water points this script:
 3. simulates community field tests every 10 days                                         [synthetic]
 4. computes a daily WQI series and trains a P10/P50/P90 30-day WQI forecaster           [real model]
 5. fits a per-site IsolationForest and checks the latest field test                      [real model]
-6. fuses everything into the JalMaji Safety Score with drivers + FR/EN advice           [real logic]
+6. fuses everything into the Aquora Safety Score with drivers + FR/EN advice           [real logic]
 7. forecasts river flow for gauged rivers and runs the allocation game                   [real model]
 
     python scripts/build_cameroon_demo.py
@@ -30,14 +30,14 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from jalmaji import __version__
-from jalmaji.allocation import DEFAULT_ACTORS, simulate
-from jalmaji.cameroon import FLOW_THRESHOLDS, SITES, field_tests, monthly_model_inputs, outbreak_signal, simulate_daily
-from jalmaji.config import CAMEROON_DIR, MODELS_DIR
-from jalmaji.features import build_features
-from jalmaji.models import SensorAnomalyDetector, StreamflowQuantileModel, WaterQualityModel, WQIForecaster
-from jalmaji.risk import safety_score
-from jalmaji.wqi import compute_wqi
+from aquora import __version__
+from aquora.allocation import DEFAULT_ACTORS, simulate
+from aquora.cameroon import FLOW_THRESHOLDS, SITES, field_tests, monthly_model_inputs, outbreak_signal, simulate_daily
+from aquora.config import CAMEROON_DIR, MODELS_DIR
+from aquora.features import build_features
+from aquora.models import SensorAnomalyDetector, StreamflowQuantileModel, WaterQualityModel, WQIForecaster
+from aquora.risk import safety_score
+from aquora.wqi import compute_wqi
 
 EVENT_SITE = "EDE-SAN"
 FIELD_PARAMS = ["ph", "turbidity_ntu", "conductivity_us_cm", "nitrate_mg_l", "ecoli_cfu_100ml", "dissolved_oxygen_mg_l"]

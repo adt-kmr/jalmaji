@@ -23,7 +23,7 @@ function drawStatus() {
     <p class="hint">${t('Updated {d}. Safety score {s}/100.', { d: day(site.latest.date), s: num(sc.score) })} ${t('Decision support only — confirm with a laboratory test where possible.')}</p>
     <button class="btn" id="share">${t('Share this status')}</button></div>`;
   $('#share').onclick = async () => {
-    const text = `JalMaji ${site.id} ${site.city}: ${g ? guideL(g.sms) : `${levelName(lvl)}. ${advice}`}`;
+    const text = `Aquora ${site.id} ${site.city}: ${g ? guideL(g.sms) : `${levelName(lvl)}. ${advice}`}`;
     try { if (navigator.share) await navigator.share({ text, url: location.href }); else { await navigator.clipboard.writeText(text); announce(t('Copied.')); } } catch { /* cancelled */ }
   };
   $('#report').hidden = false;

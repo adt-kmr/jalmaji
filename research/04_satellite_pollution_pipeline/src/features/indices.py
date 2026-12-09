@@ -1,4 +1,4 @@
-"""Water-quality index features for JalMaji research.
+"""Water-quality index features for Aquora research.
 
 Functions operate on DataFrames that already contain the relevant sensor
 columns (typically from waterly.parquet or waterly_features.parquet).

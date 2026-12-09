@@ -1,4 +1,4 @@
-"""Unit tests for the jalmaji core library (fast; no trained model required)."""
+"""Unit tests for the aquora core library (fast; no trained model required)."""
 
 import math
 
@@ -6,12 +6,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from jalmaji.allocation import DEFAULT_ACTORS, quota, simulate
-from jalmaji.cameroon import SITES, field_tests, monthly_model_inputs, simulate_daily
-from jalmaji.features import MODEL_FEATURES, build_features
-from jalmaji.models import SensorAnomalyDetector, WaterQualityModel, WQIForecaster, crisis_level
-from jalmaji.risk import safety_score
-from jalmaji.wqi import compute_wqi, sub_index
+from aquora.allocation import DEFAULT_ACTORS, quota, simulate
+from aquora.cameroon import SITES, field_tests, monthly_model_inputs, simulate_daily
+from aquora.features import MODEL_FEATURES, build_features
+from aquora.models import SensorAnomalyDetector, WaterQualityModel, WQIForecaster, crisis_level
+from aquora.risk import safety_score
+from aquora.wqi import compute_wqi, sub_index
 
 
 # ---------------------------------------------------------------- WQI

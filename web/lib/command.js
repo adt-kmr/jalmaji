@@ -1,4 +1,4 @@
-// JalMaji Command: the agentic drone swarm behind the administrator view (/command).
+// Aquora Command: the agentic drone swarm behind the administrator view (/command).
 //
 // The DRONES ARE SIMULATED: there is no hardware yet. What the agents decide from is real and live:
 // the pilot sites' Safety Scores, model credibility and forecasts (lib/pilot.js), wind, gusts, rain and
@@ -301,8 +301,8 @@ export function createCommand({ pilot, getJSON, now = () => new Date() }) {
   // ---------------------------------------------------------------- RESPONSE agent
   function respond(s, after) {
     const worse = ['boil', 'unsafe'].includes(after.level);
-    const sms = { en: `JalMaji ${s.city}: ${({ safe: 'OK', caution: 'CAUTION', boil: 'BOIL WATER', unsafe: 'DO NOT DRINK' })[after.level]} at ${s.name}. ${after.advice.en}`,
-      fr: `JalMaji ${s.city} : ${({ safe: 'OK', caution: 'PRUDENCE', boil: 'FAITES BOUILLIR', unsafe: 'NE PAS BOIRE' })[after.level]} à ${s.name}. ${after.advice.fr}` };
+    const sms = { en: `Aquora ${s.city}: ${({ safe: 'OK', caution: 'CAUTION', boil: 'BOIL WATER', unsafe: 'DO NOT DRINK' })[after.level]} at ${s.name}. ${after.advice.en}`,
+      fr: `Aquora ${s.city} : ${({ safe: 'OK', caution: 'PRUDENCE', boil: 'FAITES BOUILLIR', unsafe: 'NE PAS BOIRE' })[after.level]} à ${s.name}. ${after.advice.fr}` };
     const tabs = Math.ceil(((s.population_served || 5000) * 0.02) / 20) * 20;   // a first drop for 2% of households, 20-tablet strips
     return { needs_approval: worse, level: after.level, sms,
       actions: worse ? [

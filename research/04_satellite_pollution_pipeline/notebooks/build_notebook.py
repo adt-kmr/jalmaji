@@ -202,7 +202,7 @@ cells = []
 
 # ── Title ─────────────────────────────────────────────────────────────────────
 cells.append(new_markdown_cell("""\
-# JalMaji research — Data Exploration
+# Aquora research — Data Exploration
 **Data sources:** Waterly buoy sensor · MPWiK continuous measurements · MPWiK laboratory samples
 **Purpose:** Understand signal quality, date coverage, parameter distributions, and flag visible anomalies before feature engineering.\
 """))

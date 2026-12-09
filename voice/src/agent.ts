@@ -1,10 +1,10 @@
-// JalMaji voice agent: a person calls (phone line over SIP, or the browser), speaks in English, French or
+// Aquora voice agent: a person calls (phone line over SIP, or the browser), speaks in English, French or
 // Pidgin, and hears whether their water is safe and what to do with it.
 //
 // Adapted from the caller module (LiveKit Agents + Gemini native-audio realtime model). What changed:
 //  - the prompt is for Cameroon's water, not Indian government services (src/prompt.ts);
-//  - the model gets tools that call the JalMaji server, so every verdict it speaks comes from the
-//    JalMaji engine (the same assistant as Telegram, the web chat and the keypad line);
+//  - the model gets tools that call the Aquora server, so every verdict it speaks comes from the
+//    Aquora engine (the same assistant as Telegram, the web chat and the keypad line);
 //  - phone callers get telephony noise cancellation, and their number never leaves this process.
 import { type JobContext, type JobProcess, ServerOptions, cli, defineAgent, llm, metrics, voice } from '@livekit/agents';
 import * as google from '@livekit/agents-plugin-google';
@@ -14,7 +14,7 @@ import { BackgroundVoiceCancellation, BackgroundVoiceCancellationTelephony } fro
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { type JalMaji, createJalMaji, forVoice } from './jalmaji.js';
+import { type Aquora, createAquora, forVoice } from './aquora.js';
 import { GREETING, INSTRUCTIONS } from './prompt.js';
 
 dotenv.config({ path: '.env.local' });
@@ -23,8 +23,8 @@ const REQUIRED = ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET', 'GOOGL
 const MODEL = process.env.VOICE_MODEL ?? 'gemini-2.5-flash-native-audio-preview-12-2025';
 const VOICE = process.env.VOICE_NAME ?? 'Charon';
 
-/** The tools the voice model may call. Each one asks JalMaji and returns text ready to be spoken. */
-export function waterTools(jm: JalMaji, user: string) {
+/** The tools the voice model may call. Each one asks Aquora and returns text ready to be spoken. */
+export function waterTools(jm: Aquora, user: string) {
   const say = async (p: Promise<Parameters<typeof forVoice>[0]>) => {
     try { return forVoice(await p); }
     catch (e) { return `TOOL_FAILED (${(e as Error).message}). Tell the caller you cannot check right now and give the safe default.`; }
@@ -36,7 +36,7 @@ export function waterTools(jm: JalMaji, user: string) {
       execute: async ({ place }) => say(jm.ask(user, place)),
     }),
     check_site: llm.tool({
-      description: 'Check a JalMaji pilot water point by the code painted on it (like DLA-WOU) or its keypad number (like 3529).',
+      description: 'Check a Aquora pilot water point by the code painted on it (like DLA-WOU) or its keypad number (like 3529).',
       parameters: z.object({ code: z.string() }),
       execute: async ({ code }) => say(jm.site(user, code)),
     }),
@@ -56,7 +56,7 @@ export function waterTools(jm: JalMaji, user: string) {
       execute: async () => say(jm.nearby(user)),
     }),
     report: llm.tool({
-      description: 'Report a problem at the water point last checked. It reaches the JalMaji dashboard and the health team. Returns a reference number to read to the caller.',
+      description: 'Report a problem at the water point last checked. It reaches the Aquora dashboard and the health team. Returns a reference number to read to the caller.',
       parameters: z.object({ kind: z.enum(['smell', 'colour', 'illness', 'broken', 'dry']) }),
       execute: async ({ kind }) => say(jm.report(user, kind)),
     }),
@@ -69,7 +69,7 @@ export function waterTools(jm: JalMaji, user: string) {
 }
 
 class WaterAgent extends voice.Agent {
-  constructor(jm: JalMaji, user: string) {
+  constructor(jm: Aquora, user: string) {
     super({ instructions: INSTRUCTIONS, tools: waterTools(jm, user) });
   }
 }
@@ -77,11 +77,11 @@ class WaterAgent extends voice.Agent {
 export default defineAgent({
   prewarm: async (proc: JobProcess) => { proc.userData.vad = await silero.VAD.load(); },
   entry: async (ctx: JobContext) => {
-    const jm = createJalMaji();
+    const jm = createAquora();
     await ctx.connect();
     const caller = await ctx.waitForParticipant();
     // a phone call arrives as a SIP participant; its number is used only to keep the conversation
-    // together on the JalMaji side, and only as a one-way token
+    // together on the Aquora side, and only as a one-way token
     const isPhone = caller.kind === 2 /* ParticipantKind.SIP */ || Boolean(caller.attributes?.['sip.phoneNumber']);
     const user = jm.userId(caller.attributes?.['sip.phoneNumber'] || caller.identity);
 
@@ -92,8 +92,8 @@ export default defineAgent({
     });
     const usage = new metrics.UsageCollector();
     session.on(voice.AgentSessionEventTypes.MetricsCollected, (ev) => { usage.collect(ev.metrics); });
-    session.on(voice.AgentSessionEventTypes.Error, (err) => console.error('[jalmaji-voice] session error:', err));
-    ctx.addShutdownCallback(async () => console.log(`[jalmaji-voice] usage ${JSON.stringify(usage.getSummary())}`));
+    session.on(voice.AgentSessionEventTypes.Error, (err) => console.error('[aquora-voice] session error:', err));
+    ctx.addShutdownCallback(async () => console.log(`[aquora-voice] usage ${JSON.stringify(usage.getSummary())}`));
 
     await session.start({
       agent: new WaterAgent(jm, user),
@@ -108,8 +108,8 @@ export default defineAgent({
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const missing = REQUIRED.filter((k) => !process.env[k]);
   if (missing.length) {
-    console.error(`[jalmaji-voice] missing ${missing.join(', ')} in .env.local (see .env.example)`);
+    console.error(`[aquora-voice] missing ${missing.join(', ')} in .env.local (see .env.example)`);
     process.exit(1);
   }
-  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: process.env.AGENT_NAME ?? 'jalmaji-voice' }));
+  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: process.env.AGENT_NAME ?? 'aquora-voice' }));
 }

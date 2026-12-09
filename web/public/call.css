@@ -1,4 +1,4 @@
-/* The water line: a working phone that calls JalMaji */
+/* The water line: a working phone that calls Aquora */
 .cl-body{background:radial-gradient(900px 600px at 80% 20%,rgba(11,114,133,.14),transparent 60%),var(--ivory)}
 :root[data-theme=dark] .cl-body{background:radial-gradient(900px 600px at 80% 20%,rgba(63,193,214,.14),transparent 60%),#0b1214}
 .cl{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:3rem;align-items:start;padding:2rem max(1.2rem,calc((100vw - 1180px)/2)) 3rem}

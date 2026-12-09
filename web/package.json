@@ -1,9 +1,9 @@
 {
-  "name": "jalmaji-web",
+  "name": "aquora-web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "JalMaji web app: landing page, operations dashboard, Field Kit and Community Alerts (EN/FR).",
+  "description": "Aquora web app: landing page, operations dashboard, Field Kit and Community Alerts (EN/FR).",
   "engines": {
     "node": ">=20"
   },

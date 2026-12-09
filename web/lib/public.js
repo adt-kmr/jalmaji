@@ -1,4 +1,4 @@
-// The public service: everything an ordinary person can ask JalMaji, in one place.
+// The public service: everything an ordinary person can ask Aquora, in one place.
 // The web pages, the phone line, the Telegram bot, the web chat and the voice agent all call these
 // functions, so a feature added here appears on every channel at once (the bot's menu and /help are
 // generated from FEATURES below).
@@ -18,7 +18,7 @@ export const FEATURES = [
   { id: 'nearby', command: 'nearby', title: T('Water points near me', "Points d'eau près de moi"),
     help: T('Mapped wells, taps and springs within 3 km.', 'Puits, robinets et sources cartographiés à moins de 3 km.') },
   { id: 'sites', command: 'sites', title: T('Pilot water points', "Points d'eau pilotes"),
-    help: T('The water points JalMaji watches every day in Cameroon.', "Les points d'eau suivis chaque jour au Cameroun.") },
+    help: T('The water points Aquora watches every day in Cameroon.', "Les points d'eau suivis chaque jour au Cameroun.") },
   { id: 'report', command: 'report', title: T('Report a problem', 'Signaler un problème'),
     help: T('Bad smell, strange colour, people sick, broken pump, dry source.', 'Mauvaise odeur, couleur étrange, malades, pompe cassée, source à sec.') },
   { id: 'alerts', command: 'alerts', title: T('Alert me if it changes', 'Me prévenir si ça change'),

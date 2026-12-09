@@ -1,4 +1,4 @@
-// JalMaji by phone: an interactive voice response (IVR) flow for people who cannot read, have no smartphone
+// Aquora by phone: an interactive voice response (IVR) flow for people who cannot read, have no smartphone
 // or no data. One state machine drives both the in-browser call simulator (/call) and a real telephone line
 // (the /api/ivr/voice adapter speaks Africa's Talking voice XML; any provider with "say + get digits" fits).
 //
@@ -19,7 +19,7 @@ const KINDS = ['smell', 'colour', 'illness', 'broken', 'dry'];
 
 const S = {
   en: {
-    welcome: 'Welcome to JalMaji, know your water before you drink it.',
+    welcome: 'Welcome to Aquora, know your water before you drink it.',
     lang: 'For English, press 1. Pour le français, appuyez sur 2.',
     menu: 'To check a water point, type the number painted on it, then press hash. To check the place you are calling from, press 0. To report a problem, press 7.',
     wait: 'Please wait a few seconds while we check the satellites, the rain and the rivers.',
@@ -36,7 +36,7 @@ const S = {
     bye: 'Goodbye.',
   },
   fr: {
-    welcome: "Bienvenue chez JalMaji : connaissez votre eau avant de la boire.",
+    welcome: "Bienvenue chez Aquora : connaissez votre eau avant de la boire.",
     lang: 'For English, press 1. Pour le français, appuyez sur 2.',
     menu: "Pour vérifier un point d'eau, tapez le numéro peint dessus, puis dièse. Pour vérifier l'endroit d'où vous appelez, appuyez sur 0. Pour signaler un problème, appuyez sur 7.",
     wait: 'Veuillez patienter quelques secondes : nous consultons les satellites, la pluie et les rivières.',
@@ -72,7 +72,7 @@ export function createIvr({ pilot, engine, reports, ttlMs = 15 * 60e3 }) {
   }
   const smsText = (st) => {
     const l = st.last; if (!l) return null;
-    return `JalMaji ${l.name} (${Math.round(l.score)}/100): ${l.sms}`.slice(0, 300);
+    return `Aquora ${l.name} (${Math.round(l.score)}/100): ${l.sms}`.slice(0, 300);
   };
 
   /**
@@ -137,7 +137,7 @@ export function createIvr({ pilot, engine, reports, ttlMs = 15 * 60e3 }) {
       case 'report': {
         const k = KINDS[+digits - 1];
         if (!k) return out([L().invalid, L().report], { digits: 1 });
-        const row = reports.add({ site_id: st.site, kind: k, note: st.lang === 'fr' ? 'Signalé par téléphone (JalMaji appel)' : 'Reported by phone (JalMaji call line)' });
+        const row = reports.add({ site_id: st.site, kind: k, note: st.lang === 'fr' ? 'Signalé par téléphone (Aquora appel)' : 'Reported by phone (Aquora call line)' });
         const ref = String(row.id || row.created_at || Date.now()).replace(/[^0-9A-Za-z]/g, '').slice(-4).toUpperCase();
         sessions.delete(st.id);
         return out(L().thanks(ref), null, { end: true, report: { site_id: st.site, kind: k, ref } });

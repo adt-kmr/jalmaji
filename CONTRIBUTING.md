@@ -1,4 +1,4 @@
-# Contributing to JalMaji
+# Contributing to Aquora
 
 Thank you for helping make water safer. Contributions of every kind are welcome: code, translations, field-testing feedback, data partnerships.
 
@@ -11,7 +11,7 @@ make test
 
 ## Ground rules
 
-1. **Safety rules are sacred.** Changes to `jalmaji/risk.py`, `jalmaji/wqi.py` or `web/lib/assess.js` must keep the hard rules: any E. coli means at least *boil*; no microbiology test means never *safe*. Update the Python **and** the JavaScript, with tests for both.
+1. **Safety rules are sacred.** Changes to `aquora/risk.py`, `aquora/wqi.py` or `web/lib/assess.js` must keep the hard rules: any E. coli means at least *boil*; no microbiology test means never *safe*. Update the Python **and** the JavaScript, with tests for both.
 2. **Report metrics honestly.** Evaluate models with grouped (by-location) cross-validation and report the numbers as they are. Do not report random-split scores.
 3. **Bilingual by default.** Every new UI string must be added to `web/public/i18n-fr.js`. Keys are the English text.
 4. **No third-party scripts, fonts or trackers** in the web app. The strict CSP depends on it.

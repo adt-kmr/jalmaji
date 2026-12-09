@@ -1,4 +1,4 @@
-// JalMaji web server: the landing page, the operations dashboard, the Field Kit and Community Alerts
+// Aquora web server: the landing page, the operations dashboard, the Field Kit and Community Alerts
 // phone pages, plus a small JSON API. Plain Node + Express, no build step — it runs on a laptop in a
 // district office or on a free cloud instance.
 import express from 'express';
@@ -127,7 +127,7 @@ data: ${JSON.stringify(data)}
   }));
   app.get('/api/live/world', wrap(() => engine.world()));
 
-  // JalMaji by phone: the call simulator (JSON) and a real voice line (Africa's Talking voice XML)
+  // Aquora by phone: the call simulator (JSON) and a real voice line (Africa's Talking voice XML)
   app.get('/api/ivr/codes', live((req, res) => res.json(ivr.keypadCodes())));
   app.post('/api/ivr', limit, async (req, res) => {
     try { await pilot.ready(); } catch { return res.status(503).json({ error: 'Live data is loading, try again in a moment' }); }
@@ -139,10 +139,10 @@ data: ${JSON.stringify(data)}
   });
   app.post('/api/ivr/voice', express.urlencoded({ extended: false, limit: '8kb' }), async (req, res) => {
     try { await pilot.ready(); res.type('application/xml').send(await ivr.voiceXml({ sessionId: String(req.body.sessionId || ''), dtmfDigits: req.body.dtmfDigits ? String(req.body.dtmfDigits) : null })); }
-    catch { res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, JalMaji is not available right now.</Say></Response>'); }
+    catch { res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, Aquora is not available right now.</Say></Response>'); }
   });
 
-  // JalMaji Command (administrator view): the agentic drone swarm. Drones and their readings are simulated;
+  // Aquora Command (administrator view): the agentic drone swarm. Drones and their readings are simulated;
   // the data the agents plan from is live. Nothing here is written to the real field records.
   app.get('/api/command/plan', live(async (req, res) => {
     const pads = String(req.query.pads || '').toUpperCase().split(',').filter((p) => /^[A-Z]{3}$/.test(p));
@@ -174,7 +174,7 @@ data: ${JSON.stringify(data)}
   }));
   if (telegram) app.post('/api/telegram/:secret', telegram.webhook);
 
-  // JalMaji Ops (administrator): the autonomous water-operations pipeline. Devices are simulated; site data is live.
+  // Aquora Ops (administrator): the autonomous water-operations pipeline. Devices are simulated; site data is live.
   app.get('/api/ops/state', live((req, res) => res.json(ops.state(Number(req.query.since) || 0))));
   app.get('/api/ops/site/:id', live((req, res) => { const s = ops.site(String(req.params.id).toUpperCase()); return s ? res.json(s) : res.status(404).json({ error: 'Unknown site' }); }));
   app.post('/api/ops/control', limit, live((req, res) => res.json(ops.control(req.body || {}))));

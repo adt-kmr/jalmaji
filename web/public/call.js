@@ -1,4 +1,4 @@
-// The call simulator: a working phone that calls the JalMaji IVR (lib/ivr.js on the server).
+// The call simulator: a working phone that calls the Aquora IVR (lib/ivr.js on the server).
 // Real DTMF tones and ringback (Web Audio), the voice read aloud (speech synthesis), live captions,
 // speech input (where the browser supports it), and the SMS arriving on screen at the end.
 import { $, $$, api, esc, initPage, LANG, onLang, t, announce } from '/common.js';
@@ -121,7 +121,7 @@ function hangup() {
   inCall = false; expect = null; session = null; busy = false; clearInterval(timer);
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   tone([480, 620], 250, 0.05); $('#phone').classList.remove('live'); $('#mic').disabled = true;
-  $('#call').setAttribute('aria-label', t('Call JalMaji')); $('#ctime').textContent = t('Call ended');
+  $('#call').setAttribute('aria-label', t('Call Aquora')); $('#ctime').textContent = t('Call ended');
 }
 
 // speech input: say a town or a water point

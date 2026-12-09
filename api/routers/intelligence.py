@@ -6,11 +6,11 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from jalmaji.allocation import DEFAULT_ACTORS, Actor, simulate
-from jalmaji.features import build_features
-from jalmaji.models import SensorAnomalyDetector
-from jalmaji.risk import safety_score
-from jalmaji.wqi import compute_wqi
+from aquora.allocation import DEFAULT_ACTORS, Actor, simulate
+from aquora.features import build_features
+from aquora.models import SensorAnomalyDetector
+from aquora.risk import safety_score
+from aquora.wqi import compute_wqi
 
 from ..state import state
 
@@ -132,7 +132,7 @@ def allocation(req: AllocationRequest) -> dict:
 @router.get("/model/card")
 def model_card() -> dict:
     return {
-        "name": "JalMaji water-chemistry regressor",
+        "name": "Aquora water-chemistry regressor",
         "targets": ["alkalinity_mg_l", "conductivity_us_cm", "phosphorus_ug_l"],
         "training_data": "South African river monitoring 2011-2015 (9,319 samples, 162 stations) + Landsat + TerraClimate",
         "validation": "GroupKFold by location (scores rivers never seen in training)",

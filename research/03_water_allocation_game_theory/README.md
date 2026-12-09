@@ -17,7 +17,7 @@ Simulations of how a basin authority can share water between competing users (ho
 
 The custom policy keeps more water in the river **and** preserves more income, with much less variance across scenarios.
 
-**In JalMaji.** `jalmaji/allocation.py` ports the custom policy:
+**In Aquora.** `aquora/allocation.py` ports the custom policy:
 
 - vital uses (drinking water, clinics) are never cut or fined;
 - quotas shrink by priority as the crisis level rises (−1 normal → 2 severe);

@@ -1,6 +1,6 @@
 # 02 · Streamflow forecasting
 
-Research on forecasting daily river discharge, which is the basis for JalMaji's drought crisis levels and allocation game.
+Research on forecasting daily river discharge, which is the basis for Aquora's drought crisis levels and allocation game.
 
 ## Contents
 
@@ -15,9 +15,9 @@ Research on forecasting daily river discharge, which is the basis for JalMaji's 
 | `utils/data_loader.py`, `preprocessing.py` | Loading gauge, meteorological and raster data; nearest-neighbour joins |
 | `utils/model.py`, `analysis.py`, `plots.py`, `helpers.py` | Training loops, prediction functions, plots (uses `cartopy`) |
 
-## How it feeds JalMaji
+## How it feeds Aquora
 
-`jalmaji/models/streamflow.py` is a compact, lighter production version of the QRF approach: a 7-day quantile (P10/P50/P90) gradient-boosting model with lagged flow, rain and seasonality. Its median forecast is converted to a crisis level with the alert (DOE) and crisis (DCR) thresholds used by `jalmaji/allocation.py`.
+`aquora/models/streamflow.py` is a compact, lighter production version of the QRF approach: a 7-day quantile (P10/P50/P90) gradient-boosting model with lagged flow, rain and seasonality. Its median forecast is converted to a crisis level with the alert (DOE) and crisis (DCR) thresholds used by `aquora/allocation.py`.
 
 ## Running
 

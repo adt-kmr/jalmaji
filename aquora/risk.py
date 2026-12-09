@@ -1,4 +1,4 @@
-"""The JalMaji Safety Score — one explainable number per water point.
+"""The Aquora Safety Score — one explainable number per water point.
 
 It fuses everything we know about a water point into 0-100 (higher = safer) and one of four
 plain-language levels: **safe**, **caution**, **boil**, **unsafe**. Every score comes with its
@@ -10,7 +10,7 @@ Inputs (all optional — the score degrades gracefully and says how confident it
 =====================  =====================================================================
 signal                 source
 =====================  =====================================================================
-wqi                    field test, lab, or satellite-predicted chemistry (:mod:`jalmaji.wqi`)
+wqi                    field test, lab, or satellite-predicted chemistry (:mod:`aquora.wqi`)
 ecoli_cfu_100ml        field test (H2S strip / Colilert / membrane filtration)
 rain_7d_mm, rain_norm  rainfall vs. the site's normal for the season ("first flush")
 sanitation_coverage    share of catchment population with at least basic sanitation (JMP)

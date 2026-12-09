@@ -1,4 +1,4 @@
-// Explore: the JalMaji pipeline for any place on Earth, live. The globe is painted with World Bank / JMP
+// Explore: the Aquora pipeline for any place on Earth, live. The globe is painted with World Bank / JMP
 // data, GDACS floods and the model's training rivers; a click streams the real pipeline from the server
 // (each public source lights up the moment it answers) and ends in one plain verdict you can hear or send.
 import { $, $$, api, day, esc, guideCard, guideL as L2, initPage, LANG, levelBadge, levelName, num, onLang, t, announce } from '/common.js';
@@ -172,7 +172,7 @@ function result(r) {
   $('#speak').onclick = () => speak(sayText(r));
   announce(`${levelName(s.level)}. ${s.advice[LANG] || s.advice.en}`);
 }
-const smsText = (r) => `JalMaji ${r.name || ''}: ${r.guide ? L2(r.guide.sms) : `${levelName(r.score.level).toUpperCase()} (${Math.round(r.score.score)}/100). ${r.score.advice[LANG] || r.score.advice.en}`}`.slice(0, 300);
+const smsText = (r) => `Aquora ${r.name || ''}: ${r.guide ? L2(r.guide.sms) : `${levelName(r.score.level).toUpperCase()} (${Math.round(r.score.score)}/100). ${r.score.advice[LANG] || r.score.advice.en}`}`.slice(0, 300);
 export const sayText = (r) => `${t('Water check for {p}.', { p: r.name || r.country?.name || '' })} ${levelName(r.score.level)}. ${r.score.drivers[0] ? `${t('Main reason')}: ${r.score.drivers[0][LANG] || r.score.drivers[0].en}. ` : ''}${r.score.advice[LANG] || r.score.advice.en}${r.guide ? ` ${(r.guide.voice[LANG] || r.guide.voice.en).slice(1).join(' ')}` : ''}`;
 function speak(text) {
   if (!('speechSynthesis' in window)) { $('#err').textContent = t('Speech is not available in this browser.'); return; }

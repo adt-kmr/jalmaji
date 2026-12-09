@@ -1,6 +1,6 @@
-# Model card: JalMaji models
+# Model card: Aquora models
 
-## 1. Water-chemistry regressor (`jalmaji.models.WaterQualityModel`)
+## 1. Water-chemistry regressor (`aquora.models.WaterQualityModel`)
 
 | | |
 |---|---|
@@ -41,11 +41,11 @@ Declaring water safe to drink. The model cannot see pathogens. It is not a subst
 - **Resolution.** At 30 m pixels, narrow streams mix with their banks.
 - **Phosphorus** is close to unpredictable from these features.
 
-## 2. Water Quality Index (`jalmaji.wqi`)
+## 2. Water Quality Index (`aquora.wqi`)
 
 A deterministic weighted index (no learning). Weights: E. coli 0.30, turbidity 0.15, pH 0.10, nitrate 0.10, conductivity 0.09, phosphorus 0.09, free chlorine 0.08, alkalinity 0.05, DO 0.04. Any E. coli caps the index at 45. Sub-index ranges follow WHO drinking-water guidance.
 
-## 3. Safety Score (`jalmaji.risk`)
+## 3. Safety Score (`aquora.risk`)
 
 A rule-guarded weighted fusion of six risk signals (see PROJECT_BRIEF §5.3). Hard rules:
 
@@ -55,11 +55,11 @@ A rule-guarded weighted fusion of six risk signals (see PROJECT_BRIEF §5.3). Ha
 
 Confidence falls when signals are missing or the last test is old.
 
-## 4. Anomaly detector (`jalmaji.models.SensorAnomalyDetector`)
+## 4. Anomaly detector (`aquora.models.SensorAnomalyDetector`)
 
 An IsolationForest per site on standardised readings, with 5% contamination by default. It returns a flag, a score, and the most deviating parameter. It needs at least 6 historical readings. It catches unusual *combinations*, not only threshold breaches. The flip side is that a site with polluted history learns pollution as "normal", which is why the WQI and the hard rules still apply.
 
-## 5. WQI forecaster (`jalmaji.models.WQIForecaster`)
+## 5. WQI forecaster (`aquora.models.WQIForecaster`)
 
 Direct multi-horizon quantile gradient boosting (P10/P50/P90) at 1, 7, 14 and 30 days. Features are WQI lags, a 7-day rolling mean, 7- and 30-day rain totals, and day-of-year seasonality.
 
@@ -72,7 +72,7 @@ Direct multi-horizon quantile gradient boosting (P10/P50/P90) at 1, 7, 14 and 30
 
 These results are on **synthetic** pilot series, so they show the pipeline works, not field skill. The intervals are under-dispersed; conformal calibration is planned.
 
-## 6. Streamflow model (`jalmaji.models.StreamflowQuantileModel`)
+## 6. Streamflow model (`aquora.models.StreamflowQuantileModel`)
 
 A quantile GBM giving flow 7 days ahead from lagged flow, rain and seasonality. The output is mapped to crisis levels with the alert (DOE) and crisis (DCR) thresholds and used by the allocation game. The research version, with spatio-temporal splits and feature selection, is in `research/02_streamflow_forecasting`.
 

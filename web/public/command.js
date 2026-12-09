@@ -1,4 +1,4 @@
-// JalMaji Command: the administrator's view of the drone swarm.
+// Aquora Command: the administrator's view of the drone swarm.
 // The server's agents (lib/command.js) plan from live data; this page flies the plan as a simulation:
 // a sim clock (10×–240×), every drone's flight legs, battery and radio link, the on-board analyst's
 // results (asked from the server at the moment the probe touches the water), and the approvals a person gives.
@@ -450,7 +450,7 @@ function showReport() {
   $('#rep-close').onclick = () => { $('#report').hidden = true; };
   $('#rep-dl').onclick = () => {
     const data = { simulated: true, data_as_of: plan.data_as_of, missions: ms.map((m) => ({ id: m.id, site: m.site, state: m.state, hold: m.hold, priority: m.priority, drones: m.drones, result: m.result || null })), totals: { km: kmT, flight_hours: hrs, kwh, cost_usd: cost, people } };
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `jalmaji-sortie-${new Date(simMs).toISOString().slice(0, 16).replace(':', '')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `aquora-sortie-${new Date(simMs).toISOString().slice(0, 16).replace(':', '')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
   $('#launch').textContent = fr ? 'Rapport' : 'Report'; $('#launch').disabled = false;
 }

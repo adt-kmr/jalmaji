@@ -1,6 +1,6 @@
 # Architecture
 
-How JalMaji turns pixels, rain, field tests and clinic reports into a plain-language alert.
+How Aquora turns pixels, rain, field tests and clinic reports into a plain-language alert.
 
 ## Live pipeline (web app)
 
@@ -35,11 +35,11 @@ How JalMaji turns pixels, rain, field tests and clinic reports into a plain-lang
 - **The model never decides.** Verdicts, numbers and places come from the engine. The model routes intent and words answers from a facts block. It may not file a report the rules did not see, or turn a question into a canned card. When the model is cold or down, the rules answer.
 - **What to do, not values.** `guide.js` turns any assessment into uses (*yes / treat / boil / no*), steps and warnings in EN/FR. Chemical water gets "boiling does not help". The phone line reads the steps (option 4) and the SMS carries the short form.
 
-## JalMaji Ops: the agent loop (simulated devices, live sites)
+## Aquora Ops: the agent loop (simulated devices, live sites)
 
 Built by analogy with SolarSage (solar panel cleaning):
 
-| SolarSage | JalMaji Ops | Where |
+| SolarSage | Aquora Ops | Where |
 |---|---|---|
 | Image analysis of dust on the panel | **Sense**: sensor node readings against the site's own baseline, sensor self-checks (flat-line, impossible pH, battery), contamination probability with the live Safety Score as prior | `lib/ops/agents.js` `sense` |
 | Power and money lost if not cleaned | **Forecast**: risk in 24 h and 72 h from the live forecast and trend → people affected, diarrhoea cases, cost of illness | `forecast` |
@@ -76,12 +76,12 @@ Human in the loop by autonomy level: *advisory* (everything waits), *supervised*
 
 | Component | Responsibility |
 |---|---|
-| `jalmaji/features.py` | Spectral indices (MNDWI, NDTI, NDSSI, NDVI, NDMI, chlorophyll proxy …) and climate interactions (water balance, runoff ratio, soil-wash). Includes the Sentinel-2 → Landsat band mapping. |
-| `jalmaji/models/` | Chemistry regressor, anomaly detector, WQI forecaster and streamflow quantile model. Every model has `fit` / `predict` (or `score`) and, where useful, `save` / `load`. |
-| `jalmaji/wqi.py` | Deterministic Water Quality Index. |
-| `jalmaji/risk.py` | Safety Score: weighted risk fusion, hard rules, drivers, EN/FR advice, confidence. |
-| `jalmaji/allocation.py` | Quota-and-incentive drought game. |
-| `jalmaji/cameroon.py` | Pilot site registry and synthetic data generator (replace with live connectors in production). |
+| `aquora/features.py` | Spectral indices (MNDWI, NDTI, NDSSI, NDVI, NDMI, chlorophyll proxy …) and climate interactions (water balance, runoff ratio, soil-wash). Includes the Sentinel-2 → Landsat band mapping. |
+| `aquora/models/` | Chemistry regressor, anomaly detector, WQI forecaster and streamflow quantile model. Every model has `fit` / `predict` (or `score`) and, where useful, `save` / `load`. |
+| `aquora/wqi.py` | Deterministic Water Quality Index. |
+| `aquora/risk.py` | Safety Score: weighted risk fusion, hard rules, drivers, EN/FR advice, confidence. |
+| `aquora/allocation.py` | Quota-and-incentive drought game. |
+| `aquora/cameroon.py` | Pilot site registry and synthetic data generator (replace with live connectors in production). |
 | `scripts/build_cameroon_demo.py` | Runs the whole pipeline per site and writes the snapshot the web app serves. |
 | `api/` | Stateless FastAPI service. It loads the model and the snapshot lazily. |
 | `web/app.js` | Express server: JSON API, validation, rate limit, CSP, static pages, optional proxy to the ML API. |
@@ -89,7 +89,7 @@ Human in the loop by autonomy level: *advisory* (everything waits), *supervised*
 | `web/lib/store.js` | Append-only JSON store with atomic writes (stand-in for PostgreSQL). |
 | `web/lib/live.js` | Live engine: public-data fetchers (rate-limited, retried, cached on disk), bias correction, river snapping, the four pipeline stages, event streaming. |
 | `web/lib/xgb.js` | Evaluates the exported XGBoost trees (float32 comparisons, as in xgboost) and reports credibility. |
-| `web/lib/risk.js` | JS port of `jalmaji/risk.py` (kept in step by tests), with a WHO-outbreak signal and the surface-water rule. |
+| `web/lib/risk.js` | JS port of `aquora/risk.py` (kept in step by tests), with a WHO-outbreak signal and the surface-water rule. |
 | `web/lib/pilot.js` | Keeps the 16 pilot sites live and builds the shapes the dashboard and alerts pages read. |
 | `web/lib/ivr.js` | The phone-line state machine (language, keypad codes, verdict, SMS, reports). |
 | `web/lib/geo.js` | Offline country lookup from Natural Earth polygons. |
@@ -101,7 +101,7 @@ Human in the loop by autonomy level: *advisory* (everything waits), *supervised*
 | `web/lib/assistant.js` | The conversational assistant: rule reader, optional model routing with guards, answers grounded in facts, alert subscriptions. |
 | `web/lib/llm.js` | Client for an open model (Ollama or OpenAI-compatible), warm-up and back-off. |
 | `web/lib/telegram.js` | Telegram Bot API over plain `fetch`: long polling or webhook, menus, location keyboard, venues, typing, alert notifications. |
-| `web/lib/ops/` | JalMaji Ops: simulated sensor nodes and device bus (`sim.js`), the five agents (`agents.js`), the world, logistics, approvals and replay (`index.js`). |
+| `web/lib/ops/` | Aquora Ops: simulated sensor nodes and device bus (`sim.js`), the five agents (`agents.js`), the world, logistics, approvals and replay (`index.js`). |
 | `web/public/ops.*`, `web/public/chat.*` | The Ops console and the web chat. |
 | `voice/` | Voice agent: LiveKit Agents + realtime model, tools that call `/api/assistant`. |
 

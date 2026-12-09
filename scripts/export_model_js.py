@@ -20,8 +20,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from jalmaji.config import SOUTH_AFRICA_DIR, TARGET_KEYS  # noqa: E402
-from jalmaji.models.water_quality import WaterQualityModel  # noqa: E402
+from aquora.config import SOUTH_AFRICA_DIR, TARGET_KEYS  # noqa: E402
+from aquora.models.water_quality import WaterQualityModel  # noqa: E402
 
 
 def compact(node: dict, feats: list[str]) -> list:

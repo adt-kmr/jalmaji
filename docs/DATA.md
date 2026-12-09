@@ -17,7 +17,7 @@
 
 Fetched at run time by `web/lib/live.js`. No API keys are needed. Responses are cached in memory and, for slow-changing data, on disk in `web/data-runtime/cache/`.
 
-| Source | What JalMaji uses | Refresh | Licence / terms |
+| Source | What Aquora uses | Refresh | Licence / terms |
 |---|---|---|---|
 | [Open-Meteo](https://open-meteo.com) historical API (ECMWF ERA5 / ERA5-Land) | Daily rain, ET0, temperature, wind and soil moisture for the last 13 months, plus 2010–2024 rain climatology | 1 day / 90 days | CC BY 4.0, attribution required |
 | Open-Meteo forecast and ensemble APIs (NOAA GFS 0.25°, 31 members) | Last 14 days of rain and a 16-day rain forecast per member | 1 h / 3 h | CC BY 4.0 |
@@ -36,7 +36,7 @@ Fetched at run time by `web/lib/live.js`. No API keys are needed. Responses are 
 
 ## Synthetic pilot data (legacy, Python API only)
 
-`jalmaji/cameroon.py` generates the data deterministically (seeded with `zlib.crc32(site_id)`):
+`aquora/cameroon.py` generates the data deterministically (seeded with `zlib.crc32(site_id)`):
 
 - **Rain:** bimodal (south) or unimodal (north) seasonal rainfall climatology with storm noise.
 - **Water quality:** daily turbidity, E. coli, conductivity, pH, DO and nitrate. Values respond to rain ("first flush") and depend on source type and sanitation coverage.

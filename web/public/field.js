@@ -4,7 +4,7 @@ import { $, announce, api, day, esc, icon, initPage, levelName, num, onLang, t }
 import { PARAMS, verdict } from '/lib/assess.js';
 
 initPage();
-const QKEY = 'jalmaji.queue';
+const QKEY = 'aquora.queue';
 const getQ = () => { try { return JSON.parse(localStorage.getItem(QKEY)) || []; } catch { return []; } };
 const setQ = (q) => { try { localStorage.setItem(QKEY, JSON.stringify(q)); } catch { /* private mode */ } };
 let sites = [], last = null;
@@ -74,7 +74,7 @@ window.addEventListener('online', () => { netNotice(); sync(); });
 window.addEventListener('offline', netNotice);
 onLang(() => { drawSites(); drawResult(); drawQueue(); netNotice(); });
 (async () => {
-  try { sites = await api('/api/sites'); try { localStorage.setItem('jalmaji.sites', JSON.stringify(sites)); } catch { /* */ } }
-  catch { try { sites = JSON.parse(localStorage.getItem('jalmaji.sites')) || []; } catch { sites = []; } }
+  try { sites = await api('/api/sites'); try { localStorage.setItem('aquora.sites', JSON.stringify(sites)); } catch { /* */ } }
+  catch { try { sites = JSON.parse(localStorage.getItem('aquora.sites')) || []; } catch { sites = []; } }
   drawSites(); drawQueue(); netNotice(); sync();
 })();

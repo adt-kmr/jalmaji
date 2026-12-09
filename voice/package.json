@@ -1,13 +1,13 @@
 {
-  "name": "jalmaji-voice",
+  "name": "aquora-voice",
   "version": "0.1.0",
   "private": true,
-  "description": "JalMaji voice agent: speak to a phone line or the browser and hear whether your water is safe and what to do with it. LiveKit Agents + a realtime voice model, grounded on the JalMaji server.",
+  "description": "Aquora voice agent: speak to a phone line or the browser and hear whether your water is safe and what to do with it. LiveKit Agents + a realtime voice model, grounded on the Aquora server.",
   "type": "module",
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/jalmaji.test.ts",
+    "test": "node --test src/aquora.test.ts",
     "dev": "tsx src/agent.ts dev",
     "download-files": "tsx src/agent.ts download-files",
     "start": "node dist/agent.js start"

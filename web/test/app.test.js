@@ -7,7 +7,7 @@ import { createApp } from '../app.js';
 import { createEngine, createFetcher } from '../lib/live.js';
 import { fakeFetch, TODAY } from './fake-sources.js';
 
-const dir = mkdtempSync(join(tmpdir(), 'jalmaji-'));
+const dir = mkdtempSync(join(tmpdir(), 'aquora-'));
 const sitesPath = join(dir, 'pilot_sites.json');
 writeFileSync(sitesPath, JSON.stringify({ country: 'Cameroon', sites: [{ id: 'DLA-WOU', name: 'Wouri', city: 'Douala', region: 'Littoral', basin: 'Wouri', lat: 4.05, lon: 9.7,
   source_type: 'river', allocation_scenario: [{ name: 'Households & health centres', priority: 2, demand: 40 }] }] }));
@@ -131,10 +131,10 @@ test('phone line: language, keypad code, verdict, SMS and a real report', async 
   r = await say(); r = await say(r.session, '1'); r = await say(r.session, '0', { lat: 4.05, lon: 9.7 });
   assert.match(r.say[0], /Today's verdict/);
   r = await say(r.session, '2');
-  assert.match(r.sms, /^JalMaji /);
+  assert.match(r.sms, /^Aquora /);
   // the same flow as Africa's Talking voice XML
   const x = await (await fetch(`${base}/api/ivr/voice`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'sessionId=AT1&isActive=1' })).text();
-  assert.match(x, /<GetDigits[^>]*numDigits="1"><Say>Welcome to JalMaji/);
+  assert.match(x, /<GetDigits[^>]*numDigits="1"><Say>Welcome to Aquora/);
   const y = await (await fetch(`${base}/api/ivr/voice`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'sessionId=AT1&dtmfDigits=1' })).text();
   assert.match(y, /finishOnKey="#"/);
 });

@@ -87,7 +87,7 @@ const sourcesBox = (d) => {
 };
 const chemCard = (k, v) => `<div><b>${num(v, 1)}</b><span>${esc(PARAM_LABEL()[k] || k)}</span></div>`;
 
-// client-side preview of the allocation game (same rules as jalmaji/allocation.py, expected values instead of a random draw)
+// client-side preview of the allocation game (same rules as aquora/allocation.py, expected values instead of a random draw)
 const SCALING = { '-1': [1, 1, 1], 0: [0.8, 0.9, 1], 1: [0.5, 0.75, 1], 2: [0.3, 0.6, 1] };
 const crisis = (f, doe, dcr) => (f >= doe ? -1 : f >= (doe + dcr) / 2 ? 0 : f >= dcr ? 1 : 2);
 const CRISIS_NAME = () => ({ '-1': t('normal'), 0: t('alert'), 1: t('crisis'), 2: t('severe crisis') });
@@ -126,7 +126,7 @@ function drawDetail() {
       <p class="hint">${esc(t('Decision support only — confirm with a laboratory test where possible.'))}</p>`;
   } else if (tab === 'forecast') {
     const min = d.forecast.reduce((a, f) => (f.p10 < a.p10 ? f : a), d.forecast[0]);
-    body = !min ? `<p class="hint">${esc(t('The weather service did not answer for this site on the last refresh. JalMaji retries on its own; the forecast will be back shortly.'))}</p>` : chart(d) + `<p>${t('Lowest expected point in the next 16 days: around {d}, score {m} (could fall to {lo}).', { d: day(min.date), m: num(min.p50), lo: num(min.p10) })}</p>`;
+    body = !min ? `<p class="hint">${esc(t('The weather service did not answer for this site on the last refresh. Aquora retries on its own; the forecast will be back shortly.'))}</p>` : chart(d) + `<p>${t('Lowest expected point in the next 16 days: around {d}, score {m} (could fall to {lo}).', { d: day(min.date), m: num(min.p50), lo: num(min.p10) })}</p>`;
   } else if (tab === 'chemistry') {
     const c = lt.satellite_chemistry || {};
     body = `<p>${t('Estimated from satellite and climate data by the chemistry model, useful where no lab test exists.')}</p>
@@ -159,7 +159,7 @@ async function select(id) {
 function sms(a) {
   const head = LANG === 'fr' ? { boil: 'FAITES BOUILLIR', unsafe: 'NE PAS BOIRE', caution: 'PRUDENCE', safe: 'OK' } : { boil: 'BOIL WATER', unsafe: 'DO NOT DRINK', caution: 'CAUTION', safe: 'OK' };
   const why = a.drivers[0] ? (LANG === 'fr' ? a.drivers[0].fr : a.drivers[0].en) : '';
-  const msg = `JalMaji ${a.site_id} ${a.city}: ${head[a.level]}. ${LANG === 'fr' ? 'Cause' : 'Why'}: ${why}. ${LANG === 'fr' ? 'Bouillir 1 min ou chlorer. Diarrhée = centre de santé.' : 'Boil 1 min or chlorinate. Diarrhoea = see a clinic.'}`;
+  const msg = `Aquora ${a.site_id} ${a.city}: ${head[a.level]}. ${LANG === 'fr' ? 'Cause' : 'Why'}: ${why}. ${LANG === 'fr' ? 'Bouillir 1 min ou chlorer. Diarrhée = centre de santé.' : 'Boil 1 min or chlorinate. Diarrhoea = see a clinic.'}`;
   return msg.length > 160 ? msg.slice(0, 157) + '…' : msg;
 }
 function drawAlerts() {

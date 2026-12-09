@@ -1,6 +1,6 @@
 # Third-party notices
 
-JalMaji is licensed under the [Apache License 2.0](LICENSE). It builds on the following third-party work.
+Aquora is licensed under the [Apache License 2.0](LICENSE). It builds on the following third-party work.
 
 ## Code and notebooks
 

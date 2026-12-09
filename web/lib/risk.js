@@ -1,4 +1,4 @@
-// The JalMaji Safety Score in JavaScript: a port of jalmaji/risk.py so the web server can score any
+// The Aquora Safety Score in JavaScript: a port of aquora/risk.py so the web server can score any
 // place on Earth from live data. Same weights, thresholds and hard rules. One addition: `outbreakSignal`
 // (0–1), used when the only outbreak evidence is a public report (WHO) rather than a local case count.
 

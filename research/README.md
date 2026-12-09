@@ -1,8 +1,8 @@
 # Research
 
-The notebooks and prototypes that JalMaji's production package (`jalmaji/`) was distilled from. They are kept for transparency and reproducibility. Notebook outputs are stripped, and some need external data or cloud accounts to re-run.
+The notebooks and prototypes that Aquora's production package (`aquora/`) was distilled from. They are kept for transparency and reproducibility. Notebook outputs are stripped, and some need external data or cloud accounts to re-run.
 
-| Folder | Question | What made it into `jalmaji/` |
+| Folder | Question | What made it into `aquora/` |
 |---|---|---|
 | [`01_water_quality_prediction`](01_water_quality_prediction/) | Can satellite and climate data predict river chemistry? (EY AI & Data Challenge, South Africa) | Feature engineering (`features.py`), the XGBoost chemistry model, grouped-CV evaluation, training data in `data/south_africa/` |
 | [`02_streamflow_forecasting`](02_streamflow_forecasting/) | How well can we forecast river flow days ahead, and how should we validate in space and time? | `models/streamflow.py` (quantile flow model), spatio-temporal validation ideas |

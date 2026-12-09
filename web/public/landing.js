@@ -105,7 +105,7 @@ async function playOnce(run) {
   setStep(2); fingerTo(ph.input); await wait(720); await tap(); ph.input.classList.add('focus');
   for (const c of id) { if (!alive()) return; ph.typed.textContent += c; await wait(c === '-' ? 200 : 140); }
   await wait(350); if (!alive()) return;
-  // 3 — check, and watch everything JalMaji reads in a second
+  // 3 — check, and watch everything Aquora reads in a second
   setStep(3); fingerTo(ph.btn); await wait(720); ph.btn.classList.add('press'); await tap(); ph.btn.classList.remove('press'); ph.input.classList.remove('focus');
   animate(ph.finger, { opacity: 0, duration: 300 });
   for (const li of ph.scan) {

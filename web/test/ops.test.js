@@ -1,4 +1,4 @@
-// JalMaji Ops: the agent pipeline replayed on simulated devices, checked end to end.
+// Aquora Ops: the agent pipeline replayed on simulated devices, checked end to end.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

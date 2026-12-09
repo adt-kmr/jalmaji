@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from functools import cached_property
 
-from jalmaji.config import CAMEROON_DIR, MODELS_DIR
-from jalmaji.models import WaterQualityModel
+from aquora.config import CAMEROON_DIR, MODELS_DIR
+from aquora.models import WaterQualityModel
 
 
 class State:

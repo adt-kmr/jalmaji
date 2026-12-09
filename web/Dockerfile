@@ -1,4 +1,4 @@
-# JalMaji web app (build context: repository root, see docker-compose.yml)
+# Aquora web app (build context: repository root, see docker-compose.yml)
 FROM node:20-alpine
 WORKDIR /app/web
 ENV NODE_ENV=production

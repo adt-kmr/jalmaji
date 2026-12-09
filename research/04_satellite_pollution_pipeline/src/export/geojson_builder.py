@@ -1,4 +1,4 @@
-"""Build GeoJSON FeatureCollection for JalMaji research frontend (MapLibre).
+"""Build GeoJSON FeatureCollection for Aquora research frontend (MapLibre).
 
 Inputs
 ------
@@ -330,7 +330,7 @@ def _water_body_id(city: str, water_body: str) -> str:
 
 def main() -> None:
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    print(f"JalMaji research GeoJSON builder  [{now_iso}]")
+    print(f"Aquora research GeoJSON builder  [{now_iso}]")
 
     wroclaw_feature  = _load_wroclaw(now_iso)
     european_features = _load_all_rivers(now_iso)
@@ -339,7 +339,7 @@ def main() -> None:
 
     metadata = {
         "generated_at": now_iso,
-        "source":       "JalMaji research data-science pipeline",
+        "source":       "Aquora research data-science pipeline",
         "version":      "1.0",
     }
     feature_collection = {

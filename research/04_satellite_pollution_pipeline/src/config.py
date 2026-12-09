@@ -1,4 +1,4 @@
-"""Central path constants and column mappings for the JalMaji research data-science module."""
+"""Central path constants and column mappings for the Aquora research data-science module."""
 
 from pathlib import Path
 

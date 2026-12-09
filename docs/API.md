@@ -1,6 +1,6 @@
 # API reference
 
-JalMaji exposes two HTTP APIs:
+Aquora exposes two HTTP APIs:
 
 - **Web API** (`web/`, Node, port 3000) serves the pilot snapshot and stores field data.
 - **Intelligence API** (`api/`, FastAPI, port 8000) provides live scoring and models. Interactive docs are at `http://localhost:8000/docs`.

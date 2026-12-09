@@ -1,4 +1,4 @@
-# JalMaji research Data Science — Python 3.12
+# Aquora research Data Science — Python 3.12
 # Core data
 pandas==2.2.3
 numpy==1.26.4

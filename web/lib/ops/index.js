@@ -1,4 +1,4 @@
-// JalMaji Ops — the orchestrator. Runs the field simulation on a clock, triggers the agent pipeline on
+// Aquora Ops — the orchestrator. Runs the field simulation on a clock, triggers the agent pipeline on
 // a schedule and whenever a sensor crosses a limit, routes actions through human approval, executes
 // them over the device bus, and verifies they worked (escalating if not).
 //
@@ -16,7 +16,7 @@ const MIN = 60e3, STEP = 5 * MIN;
 const r1 = (x) => Math.round(x * 10) / 10;
 const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 
-export function createOps({ pilot, audit = null, now = () => Date.now(), seed = 'jalmaji-ops' }) {
+export function createOps({ pilot, audit = null, now = () => Date.now(), seed = 'aquora-ops' }) {
   let W = null;   // the world; built on first use from the live pilot sites
 
   function build(scenario = 'day') {
@@ -86,10 +86,10 @@ export function createOps({ pilot, audit = null, now = () => Date.now(), seed = 
     const pub = (topic, payload, o) => W.bus.publish(W.t, topic, payload, o);
     const travel = (speedKmh) => Math.round((hub.km / speedKmh) * 60 + 20) * MIN;
     switch (a.id) {
-      case 'increase_dose': { const dose = Math.min(3.5, node.dose_mg_l + 0.8); const { ack } = pub(`jalmaji/${id}/doser/set`, { dose_mg_l: dose }); job.due = ack.due; job.ackOk = ack.ok; job.apply = () => { node.dose_mg_l = dose; inv.chlorine_kg = r1(inv.chlorine_kg - 0.2); }; break; }
+      case 'increase_dose': { const dose = Math.min(3.5, node.dose_mg_l + 0.8); const { ack } = pub(`aquora/${id}/doser/set`, { dose_mg_l: dose }); job.due = ack.due; job.ackOk = ack.ok; job.apply = () => { node.dose_mg_l = dose; inv.chlorine_kg = r1(inv.chlorine_kg - 0.2); }; break; }
       case 'repair_doser': case 'refill_dispenser': case 'sensor_service': {
         if (inv.crews < 1) { job.status = 'queued'; job.due = W.t + 60 * MIN; job.retry = true; break; }
-        inv.crews--; pub(`jalmaji/hub/${hub.id}/crew/dispatch`, { site: id, task: a.id, eta_min: travel(40) / MIN }, { expectAck: false });
+        inv.crews--; pub(`aquora/hub/${hub.id}/crew/dispatch`, { site: id, task: a.id, eta_min: travel(40) / MIN }, { expectAck: false });
         job.due = W.t + travel(40); job.ackOk = true;
         job.apply = () => { inv.crews++; if (a.id === 'repair_doser') node.doser_ok = true; if (a.id === 'refill_dispenser') { node.dispenser_pct = 100; inv.chlorine_kg = r1(inv.chlorine_kg - 1.5); } if (a.id === 'sensor_service') node.sensor_fault = null; };
         break;
@@ -103,24 +103,24 @@ export function createOps({ pilot, audit = null, now = () => Date.now(), seed = 
         const n = Math.min(inv.tablets, need);
         if (!n) { job.ackOk = false; job.due = W.t; job.note = 'no tablets in stock'; node.tablets_until = (inv.order || W.t + 24 * 3600e3); break; }
         const trips = Math.ceil(n / 10000);   // ~10,000 tablets (about 2 kg) per courier sortie
-        pub(`jalmaji/hub/${hub.id}/courier/dispatch`, { site: id, tablets: n, sorties: trips, eta_min: travel(72) / MIN }, { expectAck: false });
+        pub(`aquora/hub/${hub.id}/courier/dispatch`, { site: id, tablets: n, sorties: trips, eta_min: travel(72) / MIN }, { expectAck: false });
         inv.tablets -= n; job.due = W.t + travel(72) * trips; job.ackOk = true; job.note = `${n.toLocaleString('en')} tablets${n < need ? ` (partial: ${need.toLocaleString('en')} needed)` : ''}, ${trips} sortie${trips > 1 ? 's' : ''}`;
         node.tablets_until = W.t + 24 * 3600e3;
         break;
       }
       case 'lift_advisory': {
-        pub('jalmaji/public/advisory/lift', { site: id, simulated: true }, { expectAck: false });
+        pub('aquora/public/advisory/lift', { site: id, simulated: true }, { expectAck: false });
         job.due = W.t + 5 * MIN; job.ackOk = true; job.apply = () => { node.advisory = null; };
         break;
       }
       case 'water_truck': {
-        pub(`jalmaji/hub/${hub.id}/tanker/dispatch`, { site: id, litres: 10000 }, { expectAck: false });
-        pub('jalmaji/public/notice', { site: id, text: 'Water tanker: collection times announced', simulated: true }, { expectAck: false });
+        pub(`aquora/hub/${hub.id}/tanker/dispatch`, { site: id, litres: 10000 }, { expectAck: false });
+        pub('aquora/public/notice', { site: id, text: 'Water tanker: collection times announced', simulated: true }, { expectAck: false });
         job.due = W.t + travel(35); job.ackOk = true; job.apply = () => { node.truck = W.t; };
         break;
       }
       case 'sample': {
-        pub(`jalmaji/hub/${hub.id}/sampler/dispatch`, { site: id, eta_min: travel(79) / MIN }, { expectAck: false });
+        pub(`aquora/hub/${hub.id}/sampler/dispatch`, { site: id, eta_min: travel(79) / MIN }, { expectAck: false });
         job.due = W.t + travel(79) + 25 * MIN; job.ackOk = true;
         job.apply = () => {   // the lab-grade sonde on the drone reads the real water, not the node's sensors
           const v = node.v, ec = v.tlf_ppb >= 1.3 ? Math.round(10 + 60 * (v.tlf_ppb - 1.3)) : 0, usual = v.tlf_ppb <= node.base.tlf_ppb * 1.25;
@@ -131,12 +131,12 @@ export function createOps({ pilot, audit = null, now = () => Date.now(), seed = 
       }
       case 'advisory': {
         const g = guidance(site);
-        pub('jalmaji/public/advisory', { site: id, level: g.kind === 'chemical' ? 'unsafe' : 'boil', sms: g.sms.en, channels: ['sms', 'phone', 'telegram'], simulated: true }, { expectAck: false });
+        pub('aquora/public/advisory', { site: id, level: g.kind === 'chemical' ? 'unsafe' : 'boil', sms: g.sms.en, channels: ['sms', 'phone', 'telegram'], simulated: true }, { expectAck: false });
         W.kpi.advisories_drafted++; job.due = W.t + 5 * MIN; job.ackOk = true; job.apply = () => { node.advisory = W.t; }; job.note = 'drafted to SMS, phone line and Telegram (not sent: simulation)';
         break;
       }
       case 'switch_source': {
-        pub(`jalmaji/${id}/valve/set`, { open: false }); const { ack } = pub(`jalmaji/${id}/alternate/set`, { on: true });
+        pub(`aquora/${id}/valve/set`, { open: false }); const { ack } = pub(`aquora/${id}/alternate/set`, { on: true });
         job.due = ack.due; job.ackOk = ack.ok; job.apply = () => { node.alternate_in_use = true; };
         break;
       }
@@ -156,7 +156,7 @@ export function createOps({ pilot, audit = null, now = () => Date.now(), seed = 
       return run(job.site, { escalate: true });
     }
     job.apply?.();
-    W.bus.receive(W.t, `jalmaji/${job.site}/${job.action.id}/done`, { ok: true });
+    W.bus.receive(W.t, `aquora/${job.site}/${job.action.id}/done`, { ok: true });
     const done = { ...job, status: 'done', done: W.t, verify_at: W.t + (ACTIONS[job.action.id].verify_min || 0) * MIN };
     W.actions.push(done);
     W.kpi.executed++; W.kpi.spend_usd += job.action.cost_usd || 0;
@@ -169,7 +169,7 @@ export function createOps({ pilot, audit = null, now = () => Date.now(), seed = 
   // the logistics agent keeps hubs stocked: below a quarter, it orders from the central store (24 h)
   function restock() {
     for (const [hid, inv] of Object.entries(W.inventory)) {
-      if (inv.tablets < 5000 && !inv.order) { inv.order = W.t + 24 * 3600e3; say(null, 'execute', 'info', `Restock ordered for ${inv.name}: 20,000 tablets, 20 kg chlorine (arrives in 24 h).`); W.bus.publish(W.t, `jalmaji/hub/${hid}/restock`, { tablets: 20000, chlorine_kg: 20 }, { expectAck: false }); }
+      if (inv.tablets < 5000 && !inv.order) { inv.order = W.t + 24 * 3600e3; say(null, 'execute', 'info', `Restock ordered for ${inv.name}: 20,000 tablets, 20 kg chlorine (arrives in 24 h).`); W.bus.publish(W.t, `aquora/hub/${hid}/restock`, { tablets: 20000, chlorine_kg: 20 }, { expectAck: false }); }
       if (inv.order && inv.order <= W.t) { inv.tablets += 20000; inv.chlorine_kg += 20; inv.order = null; say(null, 'execute', 'ok', `Restock delivered to ${inv.name}.`); }
     }
   }
@@ -201,7 +201,7 @@ export function createOps({ pilot, audit = null, now = () => Date.now(), seed = 
       }
       for (const [id, n] of W.nodes) {
         const prev = n.history[n.history.length - 1], r = step(n, W.t);
-        W.bus.receive(W.t, `jalmaji/${id}/node/telemetry`, r);
+        W.bus.receive(W.t, `aquora/${id}/node/telemetry`, r);
         const due = W.t - (W.lastRun.get(id) || 0) >= W.settings.run_every_min * MIN;
         if (alarm(r, prev) && W.t - (W.lastRun.get(id) || 0) >= 20 * MIN) { say(id, 'watch', 'watch', `Sensor limit crossed — running the pipeline now.`); run(id); }
         else if (due) run(id);

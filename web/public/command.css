@@ -1,4 +1,4 @@
-/* JalMaji Command: an operations room. Always dark, glass panels over a 3D theatre. */
+/* Aquora Command: an operations room. Always dark, glass panels over a 3D theatre. */
 .cmd-body{--c-bg:#050f12;--c-glass:rgba(8,24,28,.78);--c-line:rgba(127,227,239,.16);--c-ink:#e3f2f2;--c-ink2:#93b3b5;--c-cyan:#7fe3ef;--c-gold:#ffd27a;--c-green:#6ee7a0;--c-violet:#c4a5ff;--c-red:#ff6b6b;
   background:var(--c-bg);color:var(--c-ink);overflow:hidden;height:100vh}
 .cmd-body .top.cmd-top{position:relative;background:#071417;box-shadow:0 1px 0 var(--c-line);padding:.5rem 1rem;gap:.5rem .9rem;flex-wrap:nowrap}

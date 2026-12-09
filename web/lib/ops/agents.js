@@ -1,9 +1,9 @@
-// JalMaji Ops — the five agents of the autonomous water-operations pipeline.
+// Aquora Ops — the five agents of the autonomous water-operations pipeline.
 //
 // The pipeline is the SolarSage pattern (analyse -> forecast -> decide -> execute) carried over to
 // drinking water by analogy:
 //
-//   SolarSage (solar farm)              JalMaji Ops (water points)
+//   SolarSage (solar farm)              Aquora Ops (water points)
 //   --------------------------------    ------------------------------------------------------------
 //   camera image of a panel          -> sensor node + satellite + field tests at a water point
 //   dust level %, risk category      -> contamination probability, risk category, sensor health

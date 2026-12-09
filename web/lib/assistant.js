@@ -1,4 +1,4 @@
-// The JalMaji assistant: one conversation brain for every chat channel (Telegram, the web chat, the
+// The Aquora assistant: one conversation brain for every chat channel (Telegram, the web chat, the
 // voice agent's tools). A channel turns what the person did into { text } / { location } / { action }
 // and renders what comes back: messages with optional buttons and a "send my location" request.
 //
@@ -9,8 +9,8 @@ import { guidanceText } from './guide.js';
 
 const T = (en, fr) => ({ en, fr });
 const S = {
-  welcome: T('💧 Hello! I am JalMaji. I tell you if your water is safe, and exactly what to do with it.\n\nSend your location 📍, or type the name of your town or water point.',
-    "💧 Bonjour ! Je suis JalMaji. Je vous dis si votre eau est sûre, et quoi faire avec.\n\nEnvoyez votre position 📍, ou tapez le nom de votre ville ou de votre point d'eau."),
+  welcome: T('💧 Hello! I am Aquora. I tell you if your water is safe, and exactly what to do with it.\n\nSend your location 📍, or type the name of your town or water point.',
+    "💧 Bonjour ! Je suis Aquora. Je vous dis si votre eau est sûre, et quoi faire avec.\n\nEnvoyez votre position 📍, ou tapez le nom de votre ville ou de votre point d'eau."),
   sendLoc: T('📍 Send my location', '📍 Envoyer ma position'),
   checking: T('⏳ Checking satellites, rain, rivers and health reports…', '⏳ Je consulte les satellites, la pluie, les rivières et les alertes santé…'),
   notFound: T("Sorry, I could not find that place. Try another spelling, a bigger town nearby, or send your location 📍.",
@@ -26,13 +26,13 @@ const S = {
   sites: T('Pilot water points watched every day (tap one):', "Points d'eau pilotes suivis chaque jour (touchez-en un) :"),
   help: T('Here is what I can do:', 'Voici ce que je sais faire :'),
   langSet: T('Language: English.', 'Langue : français.'),
-  disclaimer: T('JalMaji gives decision support from public data, not a laboratory test.', "JalMaji donne une aide à la décision à partir de données publiques, pas un test de laboratoire."),
+  disclaimer: T('Aquora gives decision support from public data, not a laboratory test.', "Aquora donne une aide à la décision à partir de données publiques, pas un test de laboratoire."),
 };
 const L = (o, lang) => o?.[lang] || o?.en || '';
 
 // "… at Kousseri …", "… à Garoua …", "… in New Bell" — a capitalised name after a place preposition
 const PREP = /\b(?:at|in|near|around|from|for|à|au|aux|en|près de|vers|de)\s+((?:[A-ZÀ-Ý][\wÀ-ÿ'’-]+)(?:\s+(?:[A-ZÀ-Ý][\wÀ-ÿ'’-]+))?)/;
-const placeIn = (t) => { const m = String(t).match(PREP); return m && !/^(I|JalMaji|English|Français)$/.test(m[1]) ? m[1] : null; };
+const placeIn = (t) => { const m = String(t).match(PREP); return m && !/^(I|Aquora|English|Français)$/.test(m[1]) ? m[1] : null; };
 
 const FR_HINT = /\b(bonjour|salut|bonsoir|merci|eau|est-ce|puis-je|je|mon|ma|mes|bébé|boire|bouillir|où|quoi|comment|pourquoi|demain|semaine|potable|propre|sale|puits|forage|rivière|village|quartier|ville)\b/i;
 const EN_HINT = /\b(hello|hi|the|is|it|my|water|can|how|what|safe|drink|baby|please|where|near|today|tomorrow)\b/i;
@@ -58,11 +58,11 @@ export function ruleIntent(text) {
   return { intent: 'question', lang };
 }
 
-const ROUTER = `You read messages sent to JalMaji, a drinking-water safety service for Cameroon and anywhere else.
+const ROUTER = `You read messages sent to Aquora, a drinking-water safety service for Cameroon and anywhere else.
 Return only JSON: {"intent": "...", "place": string or null, "lang": "en" or "fr", "report_kind": "smell"|"colour"|"illness"|"broken"|"dry"|null}
 intent is one of:
 - check_place: they name a town, village, neighbourhood, river or water point and want to know about its water
-- check_site: they give a JalMaji code like DLA-WOU or a keypad number
+- check_site: they give a Aquora code like DLA-WOU or a keypad number
 - use: how to use/treat/boil/store the water they already checked (drinking, cooking, baby, washing)
 - forecast: will it get better or worse, tomorrow, this week
 - nearby: water points near them
@@ -70,7 +70,7 @@ intent is one of:
 - alerts: they want to be told when things change
 - sites: list of pilot water points
 - greeting, help, language
-- question: any other question about water, health, hygiene or JalMaji
+- question: any other question about water, health, hygiene or Aquora
 "place" is the place name exactly as written if any place is mentioned (also for question), else null.
 "lang" is the language of the message (Cameroonian Pidgin counts as "en").`;
 
@@ -132,7 +132,7 @@ export function createAssistant({ pub, llm = null, prefs, subs, log = console })
   async function answerQuestion(text, c, lang) {
     if (!llm || !llm.ready) return c ? [msg(guidanceText(c.guide, lang), { buttons: mainButtons(lang).slice(0, 1) })] : [msg(L(S.needPlace, lang), { location: true })];
     const facts = c ? `${pub.verdictText(c, 'en')}\n\n${guidanceText(c.guide, 'en')}\n\n${pub.forecastText(c, 'en')}` : 'No place has been checked yet.';
-    const sys = `You are JalMaji, a friendly water-safety helper for people in Cameroon, many with little schooling.
+    const sys = `You are Aquora, a friendly water-safety helper for people in Cameroon, many with little schooling.
 Answer in ${lang === 'fr' ? 'French' : 'English'}, in at most 90 words, with short simple sentences. No markdown headings.
 Use ONLY the facts below and standard WHO household water-safety advice (boiling, chlorine, safe storage, handwashing, ORS).
 Never say water is safe unless the facts say so. Never invent numbers, places or test results.

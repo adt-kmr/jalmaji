@@ -28,7 +28,7 @@ export function applyStatic(root = document) {
 }
 function setLang(l) {
   LANG = l === 'fr' ? 'fr' : 'en';
-  try { localStorage.setItem('jalmaji.lang', LANG); } catch { /* private mode */ }
+  try { localStorage.setItem('aquora.lang', LANG); } catch { /* private mode */ }
   document.documentElement.lang = LANG;
   applyStatic(); drawToggles();
   for (const f of listeners) f();
@@ -98,7 +98,7 @@ export function initPage() {
   if (top) {
     const brand = $('.brand', top); if (brand && !brand.querySelector('.logo')) brand.insertAdjacentHTML('afterbegin', LOGO);
     const tb = document.createElement('button'); tb.id = 'theme-toggle'; tb.type = 'button'; tb.className = 'theme-toggle';
-    tb.onclick = () => { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; try { localStorage.setItem('jalmaji.theme', n); } catch { /* */ } drawToggles(); for (const f of listeners) f(); };
+    tb.onclick = () => { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; try { localStorage.setItem('aquora.theme', n); } catch { /* */ } drawToggles(); for (const f of listeners) f(); };
     const lb = document.createElement('button'); lb.id = 'lang-toggle'; lb.type = 'button'; lb.className = 'lang-toggle'; lb.onclick = () => setLang(LANG === 'fr' ? 'en' : 'fr');
     top.append(tb, lb);
   }

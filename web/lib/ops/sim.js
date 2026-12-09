@@ -1,9 +1,9 @@
-// JalMaji Ops — the simulated field: sensor nodes, field assets and a device bus.
+// Aquora Ops — the simulated field: sensor nodes, field assets and a device bus.
 //
 // THERE IS NO HARDWARE YET. This module stands in for it so every layer above (agents, approvals,
 // execution, verification, the console) is complete and can be wired to real devices later by replacing
 // one interface: DeviceBus.publish(topic, payload) -> ack. Topics follow an MQTT layout
-// (jalmaji/<site>/<device>/<verb>) so an ESP32 / LoRaWAN gateway can subscribe to them unchanged.
+// (aquora/<site>/<device>/<verb>) so an ESP32 / LoRaWAN gateway can subscribe to them unchanged.
 //
 // What is simulated: sensor readings (turbidity, conductivity, pH, temperature, free chlorine,
 // tryptophan-like fluorescence as a faecal proxy, tank/source level, flow, battery), device responses and
@@ -19,7 +19,7 @@ export function rng(seed) {
 }
 const gauss = (r) => { let u = 0, v = 0; while (!u) u = r(); while (!v) v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
-/** Sensor channels on a JalMaji node, with the limits the agents work to. */
+/** Sensor channels on a Aquora node, with the limits the agents work to. */
 export const METRICS = {
   turbidity_ntu: { label: 'Turbidity', unit: 'NTU', good: 5, bad: 25 },
   conductivity_us_cm: { label: 'Conductivity', unit: 'µS/cm', good: 1000, bad: 2500 },
@@ -50,7 +50,7 @@ export function assetsFor(site) {
 export const usersOf = (site) => Math.round(clip((site.population_served || 50000) * 0.01, 500, 15000));
 
 /** Simulated state of one site's node and assets. */
-export function createNode(site, seed = 'jalmaji') {
+export function createNode(site, seed = 'aquora') {
   const r = rng(`${seed}:${site.id}`);
   const a = assetsFor(site);
   const rain = site.live?.signals?.rain_7d_mm ?? 10, norm = site.live?.signals?.rain_norm_7d_mm || 20;

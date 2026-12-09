@@ -1,4 +1,4 @@
-// Evaluates the exported JalMaji XGBoost water-chemistry model in plain JavaScript.
+// Evaluates the exported Aquora XGBoost water-chemistry model in plain JavaScript.
 // Same trees, same float32 comparisons as xgboost, so predictions match the Python package
 // (test/xgb.test.js checks this against rows scored in Python by scripts/export_model_js.py).
 import { readFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ function leaf(tree, x) {
   }
 }
 
-/** Derived indices, exactly as jalmaji/features.py computes them (NaN where inputs are missing). */
+/** Derived indices, exactly as aquora/features.py computes them (NaN where inputs are missing). */
 export function derive(raw) {
   const g = (k) => (raw[k] == null ? NaN : +raw[k]);
   const E = 1e-10, nd = (a, b) => (a - b) / (a + b + E);

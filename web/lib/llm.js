@@ -3,7 +3,7 @@
 // (llama.cpp server, vLLM, LM Studio, a hosted open model): set LLM_API=openai and LLM_URL.
 //
 // The model never decides whether water is safe. It only (1) reads what the person wrote — which place,
-// which question, which language — and (2) words answers from facts JalMaji computed. If it is slow or
+// which question, which language — and (2) words answers from facts Aquora computed. If it is slow or
 // down, every feature still works through the rule-based path.
 //
 //   LLM_URL    http://127.0.0.1:11434 (Ollama)   ·  "off" disables the model

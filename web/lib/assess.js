@@ -1,5 +1,5 @@
-// Instant, offline-capable assessment of a field test — a JavaScript port of jalmaji/wqi.py and the
-// hard rules of jalmaji/risk.py, so a community monitor gets an answer even when the ML API is down.
+// Instant, offline-capable assessment of a field test — a JavaScript port of aquora/wqi.py and the
+// hard rules of aquora/risk.py, so a community monitor gets an answer even when the ML API is down.
 // Keep the numbers in sync with the Python package (tests in test/assess.test.js pin the key cases).
 
 export const PARAMS = {

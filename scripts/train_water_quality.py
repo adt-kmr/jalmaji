@@ -21,9 +21,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from jalmaji.config import MODELS_DIR, SOUTH_AFRICA_DIR
-from jalmaji.features import build_features
-from jalmaji.models import WaterQualityModel
+from aquora.config import MODELS_DIR, SOUTH_AFRICA_DIR
+from aquora.features import build_features
+from aquora.models import WaterQualityModel
 
 
 def main() -> None:
