@@ -16,7 +16,7 @@
     "model:verify": "node scripts/model.js verify"
   },
   "dependencies": {
-    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/dm-sans": "^6.0.1",
     "@fontsource-variable/fraunces": "^5.3.1",
     "animejs": "^5.0.0",
     "express": "^4.21.2",
