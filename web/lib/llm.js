@@ -11,9 +11,10 @@
 //   LLM_API    ollama | openai
 //   LLM_KEY    bearer token for hosted OpenAI-compatible servers (optional)
 
-export function createLLM({ url = process.env.LLM_URL ?? 'http://127.0.0.1:11434', model = process.env.LLM_MODEL || 'qwen3:8b',
-  api = process.env.LLM_API || 'ollama', key = process.env.LLM_KEY || '', timeoutMs = Number(process.env.LLM_TIMEOUT_MS) || 25000, fetchImpl = globalThis.fetch } = {}) {
+export function createLLM({ url = process.env.LLM_URL ?? 'http://127.0.0.1:11434', model,
+  api, key, timeoutMs = Number(process.env.LLM_TIMEOUT_MS) || 25000, fetchImpl = globalThis.fetch, onResult = () => {} } = {}) {
   if (!url || url === 'off') return null;
+  model ||= 'qwen3:8b'; api ||= 'ollama'; key ||= '';
   const base = url.replace(/\/$/, '');
   let downUntil = 0;   // after a failure, skip the model for a minute instead of making every message wait
   let warm = false;    // a cold model takes ~40 s to load onto the GPU: until it is warm, channels use the rules
@@ -26,15 +27,15 @@ export function createLLM({ url = process.env.LLM_URL ?? 'http://127.0.0.1:11434
         const r = await fetchImpl(`${base}/v1/chat/completions`, { method: 'POST', headers, signal: AbortSignal.timeout(timeoutMs),
           body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, ...(json ? { response_format: { type: 'json_object' } } : {}) }) });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        warm = true;
+        warm = true; onResult('ok');
         return clean((await r.json()).choices?.[0]?.message?.content || '');
       }
       const r = await fetchImpl(`${base}/api/chat`, { method: 'POST', headers, signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({ model, messages, stream: false, think: false, keep_alive: '24h', ...(json ? { format: 'json' } : {}), options: { temperature, num_predict: maxTokens } }) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      warm = true;
+      warm = true; onResult('ok');
       return clean((await r.json()).message?.content || '');
-    } catch (e) { downUntil = Date.now() + 60_000; throw e; }
+    } catch (e) { onResult('error'); downUntil = Date.now() + 60_000; throw e; }
   }
   const clean = (s) => s.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 

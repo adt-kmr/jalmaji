@@ -3,14 +3,29 @@
 // The last good snapshot is saved to disk, so a restart without internet still shows real (dated) data.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { verdict } from './assess.js';
 
 const LEVELS = ['unsafe', 'boil', 'caution', 'safe'];
 const settlementOf = (pop) => (pop == null ? null : pop >= 100000 ? 'urban' : 'rural');
 
-export function createPilot({ engine, sitesPath, dataDir, readings, modelInfo = null, refreshMs = 3 * 3600e3, retryMs = 20 * 60e3, log = console }) {
+/**
+ * Which public Field Kit tests may change an official verdict. Anyone can send one, so an unreviewed test can
+ * only make the verdict stricter (it found germs or a poison); only a reviewed one can make it better.
+ */
+export const trusted = (tests) => tests.filter((r) => r.status !== 'rejected' && (r.status === 'verified' || ['boil', 'unsafe'].includes(verdict(r.readings).level)));
+
+export function createPilot({ engine, sitesPath, dataDir, readings, modelInfo = null, refreshMs = 3 * 3600e3, retryMs = 20 * 60e3, log = console, shared = null }) {
   const meta = JSON.parse(readFileSync(sitesPath, 'utf8'));
   const snapPath = join(dataDir, 'live-snapshot.json');
-  let snap = existsSync(snapPath) ? JSON.parse(readFileSync(snapPath, 'utf8')) : null;
+  let snap = null;
+  try { snap = existsSync(snapPath) ? JSON.parse(readFileSync(snapPath, 'utf8')) : null; } catch (e) { log.warn?.(`live snapshot not readable (${e.message}); it will be rebuilt`); }
+  const fieldTests = async (id) => (readings ? trusted(await readings.list({ where: { site_id: id }, limit: 50 })) : []);
+  async function save() {
+    if (shared) { await shared.set('pilot', snap).catch((e) => log.warn?.(`snapshot not shared: ${e.message}`)); return; }
+    try { mkdirSync(dataDir, { recursive: true }); writeFileSync(snapPath, JSON.stringify(snap)); } catch { /* read-only disk is fine */ }
+  }
+  /** Take the newest snapshot another process saved (web instances follow the worker). */
+  async function pull() { const s = await shared?.get('pilot'); if (s && (!snap || s.as_of > snap.as_of || (s.rescored_at || '') > (snap.rescored_at || ''))) snap = s; return !!snap; }
   let running = null, timer = null, retryTimer = null;
 
   async function population(city) {
@@ -36,7 +51,7 @@ export function createPilot({ engine, sitesPath, dataDir, readings, modelInfo = 
       const t0 = Date.now(), out = [];
       for (const m of meta.sites) {   // sequential: polite to the free public APIs
         try {
-          const tests = readings ? readings.list((r) => r.site_id === m.id, 20) : [];
+          const tests = await fieldTests(m.id);
           const pop = await population(m.city);
           const a = await engine.assess(m.lat, m.lon, { fieldTests: tests, name: m.name, sourceType: m.source_type, settlement: settlementOf(pop), iso3: meta.iso3 });
           out.push(toSite(m, a, pop));
@@ -47,7 +62,7 @@ export function createPilot({ engine, sitesPath, dataDir, readings, modelInfo = 
       }
       if (!out.length) throw new Error('No live data yet');
       snap = { as_of: new Date().toISOString(), took_ms: Date.now() - t0, sites: out };
-      try { mkdirSync(dataDir, { recursive: true }); writeFileSync(snapPath, JSON.stringify(snap)); } catch { /* read-only disk is fine */ }
+      await save();
       return snap;
     })().finally(() => { running = null; });
     return running;
@@ -58,8 +73,10 @@ export function createPilot({ engine, sitesPath, dataDir, readings, modelInfo = 
     const m = meta.sites.find((s) => s.id === id); if (!m || !snap) return;
     try {
       const i = snap.sites.findIndex((s) => s.id === id), old = snap.sites[i];
-      const a = await engine.assess(m.lat, m.lon, { fieldTests: readings.list((r) => r.site_id === id, 20), name: m.name, sourceType: m.source_type, settlement: settlementOf(old?.population_served), iso3: meta.iso3 });
-      snap.sites[i] = toSite(m, a, old?.population_served ?? null);
+      const a = await engine.assess(m.lat, m.lon, { fieldTests: await fieldTests(id), name: m.name, sourceType: m.source_type, settlement: settlementOf(old?.population_served), iso3: meta.iso3 });
+      if (shared) await pull().catch(() => false);
+      const now = snap.sites.findIndex((s) => s.id === id);   // the list may have been refreshed while we waited
+      if (now >= 0) { snap.sites[now] = toSite(m, a, old?.population_served ?? null); snap.rescored_at = new Date().toISOString(); await save(); }
     } catch { /* keep the previous score */ }
   }
 
@@ -75,7 +92,7 @@ export function createPilot({ engine, sitesPath, dataDir, readings, modelInfo = 
     }, retryMs);
     retryTimer.unref?.();
   }
-  async function ready() { return snap || refresh(); }
+  async function ready() { if (snap) return snap; if (shared && await pull().catch(() => false)) return snap; return refresh(); }
   const cycle = () => refresh().then(() => retryLater(), (e) => log.warn?.(`live pilot: ${e.message}`));
   function start() {
     // a recent snapshot on disk (from before a restart) is served as is; the next refresh comes when it is due
@@ -105,5 +122,5 @@ export function createPilot({ engine, sitesPath, dataDir, readings, modelInfo = 
         drivers: x.score.drivers, anomaly: !!x.latest.anomaly.is_anomaly, advice: x.score.advice[lang] || x.score.advice.en }));
   }
 
-  return { refresh, rescore, ready, start, stop, summary, alerts, get sites() { return snap?.sites || []; }, has: (id) => meta.sites.some((s) => s.id === id) };
+  return { refresh, rescore, ready, pull, start, stop, summary, alerts, get sites() { return snap?.sites || []; }, has: (id) => meta.sites.some((s) => s.id === id) };
 }

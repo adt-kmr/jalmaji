@@ -87,10 +87,10 @@ export function createPublic({ pilot, engine, reports }) {
 
   const nearbyWaterPoints = (lat, lon, radius = 3000) => engine.waterPoints(lat, lon, radius);
 
-  function report({ site_id = null, lat = null, lon = null, kind, note = '', channel = 'chat' }) {
+  async function report({ site_id = null, lat = null, lon = null, kind, note = '', channel = 'chat' }) {
     if (!REPORT_KINDS[kind]) throw Object.assign(new Error('Unknown kind'), { status: 400 });
     const site = site_id ? findSite(site_id) : (lat != null ? nearestSites(lat, lon, 1).find((x) => x.km <= 2) : null);
-    const row = reports.add({ site_id: site?.id || null, lat: site ? undefined : lat, lon: site ? undefined : lon, kind, note: String(note).slice(0, 500), channel });
+    const row = await reports.add({ site_id: site?.id || null, lat: site ? undefined : lat, lon: site ? undefined : lon, kind, note: String(note).slice(0, 500), channel });
     return { ...row, ref: String(row.id).replace(/[^0-9A-Za-z]/g, '').slice(-4).toUpperCase() };
   }
 
@@ -113,7 +113,8 @@ export function createPublic({ pilot, engine, reports }) {
   function forecastText(c, lang = 'en') {
     const fc = (c.result.forecast || []).slice(0, 7);
     if (!fc.length) return lang === 'fr' ? 'Pas de prévision disponible pour ce lieu.' : 'No forecast is available for this place.';
-    const lvl = (s) => (s >= 75 ? 'safe' : s >= 58 ? 'caution' : s >= 40 ? 'boil' : 'unsafe');
+    // the same hard rule as today's verdict: without a recent bacteria test, no future day is promised as safe
+    const tested = c.result.inputs?.ecoli != null, lvl = (s) => (s >= 75 && tested ? 'safe' : s >= 58 ? 'caution' : s >= 40 ? 'boil' : 'unsafe');
     const day = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
     const lines = [lang === 'fr' ? '📅 Les 7 prochains jours' : '📅 The next 7 days'];
     for (const d of fc) lines.push(`${EMOJI[lvl(d.p50)]} ${day(d.date)} — ${L(LEVEL_WORD[lvl(d.p50)], lang)}${d.rain_p50 != null ? ` · 🌧 ${Math.round(d.rain_p50)} mm` : ''}${lvl(d.p10) !== lvl(d.p50) ? (lang === 'fr' ? ` (pire cas : ${L(LEVEL_WORD[lvl(d.p10)], lang).toLowerCase()})` : ` (worst case: ${L(LEVEL_WORD[lvl(d.p10)], lang).toLowerCase()})`) : ''}`);

@@ -28,10 +28,11 @@ const S = {
     verdict: (n, lvl, why, adv) => `${n}. Today's verdict: ${lvl}. ${why ? `The main reason is ${why}. ` : ''}${adv}`,
     after: 'To hear what to do with this water, press 4. To hear this again, press 1. To get it by text message, press 2. To report a problem here, press 3. For the main menu, press 0.',
     howIntro: 'Here is what to do.',
-    sms: 'We have sent you a text message. Goodbye, and stay safe.',
+    sms: 'We are sending you a text message. Goodbye, and stay safe.',
+    noSms: (t) => `Text messages are not available on this line. Please note: ${t} Goodbye.`,
     report: 'What did you notice? Bad smell, press 1. Strange colour, press 2. People are sick, press 3. Broken pump or tap, press 4. The source is dry, press 5.',
     reportCode: 'Type the number of the water point, then press hash.',
-    thanks: (ref) => `Thank you. Your report has been sent to the health district. Your reference is ${ref.split('').join(' ')}. Goodbye.`,
+    thanks: (ref) => `Thank you. Your report is recorded. If someone is sick, go to the health centre now. Your reference is ${ref.split('').join(' ')}. Goodbye.`,
     invalid: 'Sorry, that is not one of the choices.',
     bye: 'Goodbye.',
   },
@@ -45,18 +46,24 @@ const S = {
     verdict: (n, lvl, why, adv) => `${n}. Verdict du jour : ${lvl}. ${why ? `La raison principale : ${why}. ` : ''}${adv}`,
     after: 'Pour savoir quoi faire avec cette eau, appuyez sur 4. Pour réécouter, appuyez sur 1. Pour le recevoir par SMS, appuyez sur 2. Pour signaler un problème ici, appuyez sur 3. Pour le menu principal, appuyez sur 0.',
     howIntro: 'Voici quoi faire.',
-    sms: 'Nous vous avons envoyé un SMS. Au revoir et prenez soin de vous.',
+    sms: 'Nous vous envoyons un SMS. Au revoir et prenez soin de vous.',
+    noSms: (t) => `Les SMS ne sont pas disponibles sur cette ligne. À retenir : ${t} Au revoir.`,
     report: "Qu'avez-vous remarqué ? Mauvaise odeur, 1. Couleur étrange, 2. Des personnes sont malades, 3. Pompe ou robinet cassé, 4. La source est à sec, 5.",
     reportCode: "Tapez le numéro du point d'eau, puis dièse.",
-    thanks: (ref) => `Merci. Votre signalement a été transmis au district de santé. Votre référence est ${ref.split('').join(' ')}. Au revoir.`,
+    thanks: (ref) => `Merci. Votre signalement est enregistré. Si quelqu'un est malade, allez tout de suite au centre de santé. Votre référence est ${ref.split('').join(' ')}. Au revoir.`,
     invalid: "Désolé, ce choix n'existe pas.",
     bye: 'Au revoir.',
   },
 };
 
-export function createIvr({ pilot, engine, reports, ttlMs = 15 * 60e3 }) {
-  const sessions = new Map();
-  const sweep = () => { const now = Date.now(); for (const [k, v] of sessions) if (now - v.at > ttlMs) sessions.delete(k); };
+/** Sessions in memory: fine for one process. With PostgreSQL a shared pgKV is passed in instead, so any instance can answer the next key press. */
+function memorySessions(ttlMs) {
+  const m = new Map();
+  return { get: (k) => m.get(k), delete: (k) => m.delete(k),
+    set(k, v) { const now = Date.now(); if (m.size > 5000) for (const [i, x] of m) if (now - x.at > ttlMs) m.delete(i); if (m.size > 20000) m.delete(m.keys().next().value); m.set(k, v); } };
+}
+
+export function createIvr({ pilot, engine, reports, ttlMs = 15 * 60e3, sessions = memorySessions(ttlMs), sendSms = null }) {
 
   const sites = () => pilot.sites.map((s) => ({ ...s, keypad: keypadCode(s.id) }));
   const byKeypad = (digits) => sites().find((s) => s.keypad === digits || s.id.replace('-', '') === String(digits).toUpperCase());
@@ -80,10 +87,18 @@ export function createIvr({ pilot, engine, reports, ttlMs = 15 * 60e3 }) {
    * Returns what to say, what to expect next, and side effects (sms, report) for the channel to deliver.
    */
   async function turn(id, input = null, ctx = {}) {
-    sweep();
-    let st = id && sessions.get(id);
-    if (!st) { st = { id: randomUUID(), state: 'lang', lang: 'en', at: Date.now(), lat: ctx.lat ?? null, lon: ctx.lon ?? null }; sessions.set(st.id, st);
+    let st = id && await sessions.get(id);
+    if (st && Date.now() - st.at > ttlMs) st = null;
+    if (st) {
+      const r = await step(st, input, ctx);
+      if (r.end) await sessions.delete(st.id); else await sessions.set(st.id, st);
+      return r;
+    }
+    { st = { id: ctx.id || randomUUID(), state: 'lang', lang: 'en', at: Date.now(), lat: ctx.lat ?? null, lon: ctx.lon ?? null }; await sessions.set(st.id, st);
       return { session: st.id, say: [S.en.welcome, S.en.lang], lang: 'en', expect: { digits: 1 } }; }
+  }
+
+  async function step(st, input, ctx) {
     st.at = Date.now();
     if (ctx.lat != null) { st.lat = ctx.lat; st.lon = ctx.lon; }
     const L = () => S[st.lang], out = (say, expect, extra = {}) => ({ session: st.id, say: [].concat(say), lang: st.lang, expect, ...extra });
@@ -123,7 +138,7 @@ export function createIvr({ pilot, engine, reports, ttlMs = 15 * 60e3 }) {
       case 'after':
         if (digits === '1') return after([st.last.text]);
         if (digits === '4') return after([L().howIntro, ...st.last.how]);
-        if (digits === '2') { sessions.delete(st.id); return out(L().sms, null, { end: true, sms: smsText(st) }); }
+        if (digits === '2') { return out(L().sms, null, { end: true, sms: smsText(st) }); }
         if (digits === '3') { if (!st.site) { st.state = 'reportCode'; return out(L().reportCode, { digits: 8, finishOn: '#' }); } st.state = 'report'; return out(L().report, { digits: 1 }); }
         if (digits === '0') return menu();
         return after([L().invalid]);
@@ -137,21 +152,22 @@ export function createIvr({ pilot, engine, reports, ttlMs = 15 * 60e3 }) {
       case 'report': {
         const k = KINDS[+digits - 1];
         if (!k) return out([L().invalid, L().report], { digits: 1 });
-        const row = reports.add({ site_id: st.site, kind: k, note: st.lang === 'fr' ? 'Signalé par téléphone (Aquora appel)' : 'Reported by phone (Aquora call line)' });
+        const row = await reports.add({ site_id: st.site, kind: k, note: st.lang === 'fr' ? 'Signalé par téléphone (Aquora appel)' : 'Reported by phone (Aquora call line)' });
         const ref = String(row.id || row.created_at || Date.now()).replace(/[^0-9A-Za-z]/g, '').slice(-4).toUpperCase();
-        sessions.delete(st.id);
         return out(L().thanks(ref), null, { end: true, report: { site_id: st.site, kind: k, ref } });
       }
-      default: sessions.delete(st.id); return out(L().bye, null, { end: true });
+      default: return out(L().bye, null, { end: true });
     }
   }
 
   /** Africa's Talking voice callback: same flow, spoken by the provider over a real phone line. */
-  async function voiceXml({ sessionId, dtmfDigits }) {
-    const key = `at:${sessionId}`;
-    const st0 = sessions.get(key);
-    const r = await turn(st0 ? key : null, dtmfDigits || null);
-    if (!st0 && r.session) { const s = sessions.get(r.session); sessions.delete(r.session); s.id = key; sessions.set(key, s); }
+  async function voiceXml({ sessionId, dtmfDigits, callerNumber = null }) {
+    const key = `at:${String(sessionId).slice(0, 80)}`;
+    const r = await turn(key, dtmfDigits || null, { id: key });
+    if (r.sms) {   // never say "we are sending a text" unless a provider really accepted it
+      const sent = sendSms && /^\+\d{8,15}$/.test(callerNumber || '') ? await sendSms(callerNumber, r.sms).then(() => true, () => false) : false;
+      if (!sent) r.say = [S[r.lang].noSms(r.sms)];
+    }
     const x = (s) => String(s).replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
     const voice = r.lang === 'fr' ? ' voice="fr-FR-Standard-A"' : '';
     const say = r.say.map((s) => `<Say${voice}>${x(s)}</Say>`).join('');
