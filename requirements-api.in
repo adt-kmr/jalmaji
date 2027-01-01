@@ -1,0 +1,9 @@
+# Runtime of the Python model API image. After a change: see the header of requirements-api.lock.
+numpy
+pandas
+scikit-learn
+joblib
+xgboost-cpu
+fastapi
+uvicorn
+pydantic

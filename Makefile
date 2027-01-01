@@ -18,10 +18,11 @@ web:            ## Web app on :3000
 
 test:           ## All tests
 	pytest -q
-	cd web && npm test
+	cd web && npm test   # set TEST_DATABASE_URL for the database tests
 
 lint:
 	ruff check aquora api scripts tests
+	cd web && npm run lint
 
 docker:
 	docker compose up --build

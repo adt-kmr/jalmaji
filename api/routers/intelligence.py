@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from aquora.allocation import DEFAULT_ACTORS, Actor, simulate
 from aquora.features import build_features
@@ -18,11 +19,13 @@ router = APIRouter()
 
 
 class Readings(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     ph: float | None = Field(None, ge=0, le=14)
     turbidity_ntu: float | None = Field(None, ge=0, le=4000)
     conductivity_us_cm: float | None = Field(None, ge=0, le=100000)
-    alkalinity_mg_l: float | None = Field(None, ge=0)
-    phosphorus_ug_l: float | None = Field(None, ge=0)
+    alkalinity_mg_l: float | None = Field(None, ge=0, le=100000)
+    phosphorus_ug_l: float | None = Field(None, ge=0, le=1000000)
     nitrate_mg_l: float | None = Field(None, ge=0)
     ecoli_cfu_100ml: float | None = Field(None, ge=0)
     free_chlorine_mg_l: float | None = Field(None, ge=0)
@@ -32,6 +35,8 @@ class Readings(BaseModel):
 
 class SatelliteObservation(BaseModel):
     """One point/date: surface reflectance (0-1) + TerraClimate-style monthly climate."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     blue: float | None = None
     green: float | None = None
@@ -48,6 +53,8 @@ class SatelliteObservation(BaseModel):
 
 
 class ScoreRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     wqi: float | None = Field(None, ge=0, le=100)
     ecoli_cfu_100ml: float | None = Field(None, ge=0)
     rain_7d_mm: float | None = Field(None, ge=0)
@@ -59,13 +66,17 @@ class ScoreRequest(BaseModel):
 
 
 class AnomalyRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     site_id: str | None = Field(None, description="use this pilot site's recent readings as history")
-    history: list[Readings] | None = Field(None, description="or provide your own history (>= 6 rows)")
+    history: list[Readings] | None = Field(None, max_length=5000, description="or provide your own history (>= 6 rows)")
     reading: Readings
 
 
 class ActorIn(BaseModel):
-    name: str
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    name: str = Field(min_length=1, max_length=120)
     priority: int = Field(ge=0, le=2)
     demand: float = Field(gt=0)
     income: float = Field(ge=0)
@@ -73,10 +84,12 @@ class ActorIn(BaseModel):
 
 
 class AllocationRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     flow_p50: float = Field(gt=0, description="forecast river flow, m³/s")
     doe: float = Field(gt=0, description="alert threshold, m³/s")
     dcr: float = Field(gt=0, description="crisis threshold, m³/s")
-    actors: list[ActorIn] | None = None
+    actors: list[ActorIn] | None = Field(None, max_length=200)
 
 
 @router.post("/wqi")
@@ -90,11 +103,13 @@ def wqi(readings: Readings) -> dict:
 @router.post("/predict/chemistry")
 def predict_chemistry(observations: list[SatelliteObservation]) -> list[dict]:
     if state.model is None:
-        raise HTTPException(503, "model not trained — run scripts/train_water_quality.py")
+        raise HTTPException(503, "the chemistry model is not installed on this server")
     if not observations or len(observations) > 500:
         raise HTTPException(422, "send between 1 and 500 observations")
     df = build_features(pd.DataFrame([o.model_dump() for o in observations]))
     preds = state.model.predict(df).round(2)
+    if not np.isfinite(preds.to_numpy(dtype=float)).all() or (preds.to_numpy(dtype=float) < 0).any():
+        raise HTTPException(502, "the model gave an impossible value for this input")
     out = []
     for row in preds.to_dict(orient="records"):
         out.append({**row, "wqi": compute_wqi(row).to_dict()})
