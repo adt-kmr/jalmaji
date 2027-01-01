@@ -2,3 +2,5 @@
 *.ipynb linguist-documentation
 research/** linguist-documentation
 *.csv -diff
+web/lib/model/*.json text eol=lf
+web/lib/db/migrations/*.sql text eol=lf

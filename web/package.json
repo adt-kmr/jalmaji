@@ -1,16 +1,19 @@
 {
   "name": "aquora-web",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Aquora web app: landing page, operations dashboard, Field Kit and Community Alerts (EN/FR).",
+  "description": "Aquora: water-safety platform. Public site, customer console, versioned API and background worker (EN/FR).",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js",
-    "test": "node --test test/*.test.js"
+    "dev": "node --env-file-if-exists=.env --watch scripts/dev.js",
+    "test": "node --test --test-timeout=120000 --test-force-exit \"test/*.test.js\"",
+    "lint": "eslint .",
+    "migrate": "node scripts/migrate.js",
+    "model:verify": "node scripts/model.js verify"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
@@ -18,9 +21,20 @@
     "animejs": "^5.0.0",
     "express": "^4.21.2",
     "i18n-iso-countries": "^7.14.0",
+    "nodemailer": "^11.4.1",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "prom-client": "^15.1.3",
     "three": "^0.187.0",
     "topojson-client": "^3.1.0",
-    "world-atlas": "^2.0.2"
+    "world-atlas": "^2.0.2",
+    "zod": "^4.6.7"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "autocannon": "^9.0.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1"
+  }
 }

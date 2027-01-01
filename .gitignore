@@ -21,6 +21,9 @@ web/data-runtime/
 .env
 .env.*
 !.env.example
+deploy/secrets/
+deploy/.release
+deploy/models/
 
 # OS / editors
 .DS_Store
@@ -44,3 +47,6 @@ coverage/
 
 # EY AI & Data Challenge dataset: challenge terms, not redistributed here (see docs/DATA.md)
 data/south_africa/
+
+# Release archives (docs/LAUNCH.md)
+aquora-*.tar.gz

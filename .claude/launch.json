@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "aquora-dev", "runtimeExecutable": "node", "runtimeArgs": ["--env-file-if-exists=web/.env", "web/scripts/dev.js"], "port": 3000 }
+  ]
+}
