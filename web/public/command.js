@@ -220,7 +220,7 @@ function respond(m) {
   const doCourier = (a) => { if (a) dispatchCourier(m, a.tablets); };
   const doLab = () => { m.labRouted = true; feed('response', B(`Sealed bottles from ${shortName(site.name)} routed to the regional reference lab (Centre Pasteur du Cameroun) for confirmation.`, `Flacons scellés de ${shortName(site.name)} envoyés au laboratoire de référence (Centre Pasteur du Cameroun) pour confirmation.`), 'info'); };
   const doAdvisory = () => { stats.advisories++; feed('response', B(`Advisory issued for ${shortName(site.name)} (simulation: no SMS was sent). Draft: “${resp.sms.en}”`, `Avis émis pour ${shortName(site.name)} (simulation : aucun SMS envoyé). Texte : « ${resp.sms.fr} »`), 'decision'); };
-  const advisory = acts.find((a) => a.kind === 'advisory'), courier = acts.find((a) => a.kind === 'courier'), lab = acts.find((a) => a.kind === 'lab');
+  const advisory = acts.find((a) => a.kind === 'advisory'), courier = acts.find((a) => a.kind === 'courier');
   const body = [B(`Drone result: ${levelWord(r.after.level, 'en')} (Safety Score ${Math.round(r.before.score)} → ${Math.round(r.after.score)}).`, `Résultat drone : ${levelWord(r.after.level, 'fr')} (score ${Math.round(r.before.score)} → ${Math.round(r.after.score)}).`)];
   if (auto) {
     feed('response', B('Autonomous mode: delivery and lab routing approved automatically. A public warning still needs a person.', 'Mode autonome : livraison et laboratoire approuvés automatiquement. Un avis public demande toujours une personne.'), 'info');

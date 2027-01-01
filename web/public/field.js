@@ -4,6 +4,7 @@ import { $, announce, api, day, esc, icon, initPage, levelName, num, onLang, t }
 import { PARAMS, verdict } from '/lib/assess.js';
 
 initPage();
+navigator.serviceWorker?.register('/sw.js').catch(() => { /* works online without it */ });
 const QKEY = 'aquora.queue';
 const getQ = () => { try { return JSON.parse(localStorage.getItem(QKEY)) || []; } catch { return []; } };
 const setQ = (q) => { try { localStorage.setItem(QKEY, JSON.stringify(q)); } catch { /* private mode */ } };
@@ -12,7 +13,7 @@ let sites = [], last = null;
 const ADVICE = {
   safe: 'Looks safe. Keep the water covered and use clean containers.',
   caution: 'Use with care: treat before drinking (chlorine tablet or filter) and repeat the test, including bacteria.',
-  boil: 'Faecal bacteria or poor quality: tell households to boil or chlorinate. Your supervisor has been notified when this syncs.',
+  boil: 'Faecal bacteria or poor quality: tell households to boil or chlorinate, and tell your supervisor today.',
   unsafe: 'Do not drink: warn the community, mark the point and inform the health district today.',
   unknown: 'Not enough readings for a verdict.',
 };
@@ -56,7 +57,7 @@ $('#ff').onsubmit = async (e) => {
   const readings = {};
   for (const k of Object.keys(PARAMS)) { const el = document.getElementById(k); if (el && el.value !== '') { const v = +el.value; if (!Number.isFinite(v) || v < PARAMS[k].min || v > PARAMS[k].max) { $('#err').textContent = t('Check the value for {p}.', { p: k }); el.focus(); return; } readings[k] = v; } }
   if (!Object.keys(readings).length) { $('#err').textContent = t('Enter at least one measurement'); return; }
-  const payload = { site_id: site, readings, note: $('#note').value.trim() || undefined };
+  const payload = { client_id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`, site_id: site, readings, note: $('#note').value.trim() || undefined };
   if ($('#gps').checked && navigator.geolocation) {
     await new Promise((res) => navigator.geolocation.getCurrentPosition((p) => { payload.lat = p.coords.latitude; payload.lon = p.coords.longitude; res(); }, res, { timeout: 8000 }));
   }

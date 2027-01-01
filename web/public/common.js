@@ -76,7 +76,7 @@ export const LOGO = `<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><p
 
 export const levelName = (l) => ({ safe: t('Safe'), caution: t('Caution'), boil: t('Boil first'), unsafe: t('Unsafe'), unknown: t('Unknown') }[l] || l);
 export const levelBadge = (l) => `<span class="lvl lvl-${esc(l)}">${esc(levelName(l))}</span>`;
-export const sourceName = (s) => ({ river: t('River'), spring: t('Spring'), reservoir: t('Reservoir'), lake: t('Lake'), piped: t('Piped') }[s] || s);
+export const sourceName = (s) => ({ river: t('River'), spring: t('Spring'), reservoir: t('Reservoir'), lake: t('Lake'), piped: t('Piped'), well: t('Well'), borehole: t('Borehole'), tap: t('Tap'), stream: t('Stream'), canal: t('Canal'), tank: t('Tank') }[s] || s);
 
 export async function api(path, { method = 'GET', body } = {}) {
   const opts = { method, headers: {} };

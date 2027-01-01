@@ -278,7 +278,7 @@ export const FR = {
   "Enter at least one measurement": "Saisissez au moins une mesure",
   "Looks safe. Keep the water covered and use clean containers.": "L'eau semble sûre. Gardez-la couverte et utilisez des récipients propres.",
   "Use with care: treat before drinking (chlorine tablet or filter) and repeat the test, including bacteria.": "Prudence : traitez avant de boire (comprimé de chlore ou filtre) et refaites le test, y compris les bactéries.",
-  "Faecal bacteria or poor quality: tell households to boil or chlorinate. Your supervisor has been notified when this syncs.": "Bactéries fécales ou mauvaise qualité : dites aux ménages de faire bouillir ou de chlorer. Votre superviseur sera prévenu à la synchronisation.",
+  "Faecal bacteria or poor quality: tell households to boil or chlorinate, and tell your supervisor today.": "Bactéries fécales ou mauvaise qualité : dites aux ménages de faire bouillir ou de chlorer, et prévenez votre superviseur aujourd'hui.",
   "Do not drink: warn the community, mark the point and inform the health district today.": "Ne pas boire : prévenez la communauté, signalez le point et informez le district de santé aujourd'hui.",
   "Not enough readings for a verdict.": "Pas assez de mesures pour un verdict.",
 
@@ -291,7 +291,7 @@ export const FR = {
   "Or choose your town": "Ou choisissez votre ville",
   "Show status": "Voir le statut",
   "Report a problem": "Signaler un problème",
-  "Anonymous. Your report goes to the water and health teams for this point.": "Anonyme. Votre signalement est transmis aux équipes eau et santé de ce point.",
+  "Anonymous. Your report is recorded for this water point. If someone is sick, go to the health centre now.": "Anonyme. Votre signalement est enregistré pour ce point d'eau. Si quelqu'un est malade, allez tout de suite au centre de santé.",
   "What did you notice?": "Qu'avez-vous remarqué ?",
   "Details (optional)": "Détails (facultatif)",
   "Send report": "Envoyer le signalement",
