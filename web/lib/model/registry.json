@@ -1,0 +1,32 @@
+{
+  "active": "wq-2026.12-1",
+  "versions": {
+    "wq-2026.12-1": {
+      "version": "wq-2026.12-1",
+      "file": "water_quality.json",
+      "sha256": "d5ce7ecb1d4cda13142a8109d8df71c6ed98ff5076a43d5eb21de4a08868cfd4",
+      "trained_on": "EY AI & Data Challenge, South Africa rivers 2011-2015 (9,319 samples, 162 stations)",
+      "commercial_rights": "unconfirmed",
+      "metrics": {
+        "n_splits": 5,
+        "alkalinity_mg_l": {
+          "r2_log": 0.2628,
+          "r2": 0.2112,
+          "rmse": 66.333
+        },
+        "conductivity_us_cm": {
+          "r2_log": 0.2181,
+          "r2": 0.2001,
+          "rmse": 305.808
+        },
+        "phosphorus_ug_l": {
+          "r2_log": 0.0531,
+          "r2": -0.0337,
+          "rmse": 51.829
+        }
+      },
+      "approved_for": "screening signal only (22% weight); never declares water safe",
+      "notes": "First registered version: the model shipped with the MVP."
+    }
+  }
+}

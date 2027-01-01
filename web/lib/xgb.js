@@ -1,6 +1,7 @@
 // Evaluates the exported Aquora XGBoost water-chemistry model in plain JavaScript.
 // Same trees, same float32 comparisons as xgboost, so predictions match the Python package
 // (test/xgb.test.js checks this against rows scored in Python by scripts/export_model_js.py).
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,9 +9,25 @@ import { fileURLToPath } from 'node:url';
 const f32 = Math.fround;
 let cached;
 
-export function loadModel(path = join(dirname(fileURLToPath(import.meta.url)), 'model', 'water_quality.json')) {
+const DIR = join(dirname(fileURLToPath(import.meta.url)), 'model');
+/** The model registry (lib/model/registry.json) names the active version and the checksum of every artifact. */
+export const registry = () => JSON.parse(readFileSync(join(DIR, 'registry.json'), 'utf8'));
+
+export function loadModel(path = null) {
+  let version = 'custom';
+  if (!path) {
+    const reg = registry(), entry = reg.versions[process.env.MODEL_VERSION || reg.active];
+    if (!entry) throw new Error(`model version ${process.env.MODEL_VERSION || reg.active} is not in the registry`);
+    path = join(DIR, entry.file); version = entry.version;
+  }
   if (cached && cached.path === path) return cached.model;
-  const m = JSON.parse(readFileSync(path, 'utf8'));
+  const text = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+  if (version !== 'custom') {   // a truncated or swapped artifact must not serve predictions
+    const sum = createHash('sha256').update(text).digest('hex');
+    if (sum !== registry().versions[version].sha256) throw new Error(`model ${version}: checksum mismatch, the artifact is corrupted or was changed without registering it`);
+  }
+  const m = JSON.parse(text);
+  m.version = version;
   for (const t of Object.values(m.targets)) for (const tree of t.trees) for (const n of tree) if (n.length > 1) n[1] = f32(n[1]);
   cached = { path, model: m };
   return m;
@@ -61,6 +78,7 @@ export function predict(rawInputs, model = loadModel()) {
     let s = t.base_score;
     for (const tree of t.trees) s += leaf(tree, x);
     out[k] = Math.max(0, Math.expm1(s));
+    if (!Number.isFinite(out[k])) throw Object.assign(new Error(`model produced an invalid ${k}`), { code: 'MODEL_INVALID_OUTPUT' });
   }
   const imp = model.importance;
   const weight = (fs) => fs.reduce((a, f) => a + (imp[f] || 0), 0);

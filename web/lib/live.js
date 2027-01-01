@@ -8,62 +8,103 @@
 //
 // Every source is optional: a source that fails is reported in `sources` and the score says it is less
 // confident. Nothing here is invented: when a value is not available it is null, never a placeholder.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { countryAt, countryName, km, numericOf } from './geo.js';
-import { safetyScore } from './risk.js';
-import { wqi as wqiOf } from './assess.js';
+import { ADVICE, safetyScore } from './risk.js';
+import { chemicalHazards, wqi as wqiOf } from './assess.js';
 import { loadModel, predict, nearestTrainingSite } from './xgb.js';
 
-const UA = 'Aquora/0.2 (open-source water-safety prototype; https://github.com/)';
+const UA = 'Aquora/1.0';
 const H = 3600e3, D = 24 * H;
 
 // ------------------------------------------------------------------ fetching, caching, rate limiting
-export function createFetcher({ fetchImpl = globalThis.fetch, timeoutMs = 20000, maxParallel = 4, cacheDir = null } = {}) {
-  const cache = new Map();
+const staleBox = new AsyncLocalStorage();   // lets a source report "this answer is an old copy" up to assess()
+
+/** Paid Open-Meteo plans use customer-* hosts and a key. Applied at send time, so the key never enters a cache key or a log. */
+export function withOpenMeteoKey(url, key) {
+  if (!key) return url;
+  const u = new URL(url);
+  if (!u.hostname.endsWith('api.open-meteo.com')) return url;
+  u.hostname = `customer-${u.hostname}`; u.searchParams.set('apikey', key);
+  return u.href;
+}
+
+export function createFetcher({ fetchImpl = globalThis.fetch, timeoutMs = 20000, maxParallel = 4, maxQueue = 400, maxEntries = 3000, cacheDir = null, openMeteoKey = null, metrics = null,
+  breakAfter = 6, breakMs = 60000 } = {}) {
+  const cache = new Map();   // insertion order = age of last write; the oldest entries go first when it is full
+  const put = (key, rec) => { cache.delete(key); cache.set(key, rec); while (cache.size > maxEntries) { const old = cache.keys().next().value; cache.delete(old); } };
+  const breakers = new Map();   // host -> { fails, until }: a host that keeps failing is left alone for a minute
   // long-lived answers (climatology, river history, country statistics) are also kept on disk, so a restart
   // does not re-download years of data and burn the free APIs' fair-use quota
   const diskPath = (key) => cacheDir && join(cacheDir, `${createHash('sha1').update(key).digest('hex')}.json`);
   const fromDisk = (key) => { try { const p = diskPath(key); return p && existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null; } catch { return null; } };
-  const toDisk = (key, rec) => { try { if (!cacheDir) return; mkdirSync(cacheDir, { recursive: true }); writeFileSync(diskPath(key), JSON.stringify(rec)); } catch { /* cache is best-effort */ } };
+  const toDisk = (key, rec) => { try { if (!cacheDir) return; mkdirSync(cacheDir, { recursive: true }); const p = diskPath(key), tmp = `${p}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(rec)); renameSync(tmp, p); } catch { /* cache is best-effort */ } };
+  if (cacheDir) pruneCache(cacheDir);
   let active = 0;
   const queue = [];
-  const slot = () => new Promise((res) => { if (active < maxParallel) { active++; res(); } else queue.push(res); });
+  const slot = () => new Promise((res, rej) => { if (active < maxParallel) { active++; res(); } else if (queue.length >= maxQueue) rej(new Error('too many requests waiting')); else queue.push(res); });
   const release = () => { const n = queue.shift(); if (n) n(); else active--; };
 
   async function raw(url, opts, retry = 1) {
     try { return await once(url, opts); } catch (e) {
-      if (retry > 0 && !/HTTP 4/.test(e.message)) { await new Promise((r) => setTimeout(r, 800)); return raw(url, opts, retry - 1); }
+      if (retry > 0 && !/HTTP 4|circuit open|too many requests/.test(e.message)) { await new Promise((r) => setTimeout(r, 500 + Math.random() * 700)); return raw(url, opts, retry - 1); }
       throw e;
     }
   }
   async function once(url, opts) {
+    const host = new URL(url).host, b = breakers.get(host) || { fails: 0, until: 0 };
+    if (b.until > Date.now()) throw new Error('circuit open');
     await slot();
+    const t0 = Date.now();
+    let outcome = 'error';
     try {
-      const r = await fetchImpl(url, { headers: { 'user-agent': UA, accept: 'application/json', ...(opts.headers || {}) },
+      const r = await fetchImpl(withOpenMeteoKey(url, openMeteoKey), { headers: { 'user-agent': UA, accept: 'application/json', ...(opts.headers || {}) },
         method: opts.method || 'GET', body: opts.body, signal: AbortSignal.timeout(opts.timeoutMs || timeoutMs) });
+      outcome = `http_${r.status}`;
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return await r.json();
-    } finally { release(); }
+      const body = await r.json();
+      outcome = 'ok'; breakers.set(host, { fails: 0, until: 0 });
+      return body;
+    } catch (e) {
+      // a bad request is our problem, not an outage; rate limits and server errors count
+      if (!/HTTP 4(?!29)/.test(e.message)) { const n = (breakers.get(host)?.fails || 0) + 1; breakers.set(host, { fails: n, until: n >= breakAfter ? Date.now() + breakMs : 0 }); }
+      throw e;
+    } finally { release(); metrics?.source.observe({ host, outcome }, (Date.now() - t0) / 1000); }
   }
 
   /** Cached JSON fetch. A failed refresh serves the last good copy (marked stale) for up to 7 days. */
   return async function getJSON(url, { ttl = H, ...opts } = {}) {
     const key = opts.body ? `${url}#${opts.body}` : url, now = Date.now();
     let hit = cache.get(key);
-    if (!hit && ttl >= D) { const d = fromDisk(key); if (d) { hit = { ok: true, at: d.at, value: d.value }; cache.set(key, hit); } }
-    if (hit && hit.ok && now - hit.at < ttl) return hit.value;
+    if (!hit && ttl >= D) { const d = fromDisk(key); if (d) { hit = { ok: true, at: d.at, value: d.value }; put(key, hit); } }
+    if (hit && hit.ok && now - hit.at < ttl) { metrics?.sourceCache.inc({ result: 'hit' }); return hit.value; }
     if (hit && hit.pending) return hit.pending;
+    metrics?.sourceCache.inc({ result: 'miss' });
     const pending = raw(url, opts).then(
-      (value) => { const rec = { ok: true, at: Date.now(), value }; cache.set(key, rec); if (ttl >= D) toDisk(key, { at: rec.at, value }); return value; },
+      (value) => { const rec = { ok: true, at: Date.now(), value }; put(key, rec); if (ttl >= D) toDisk(key, { at: rec.at, value }); return value; },
       (err) => {
-        if (hit && hit.ok && now - hit.at < 7 * D) { cache.set(key, hit); return hit.value; }
+        if (hit && hit.ok && now - hit.at < 7 * D) {   // old but real: used, and said so in `sources`
+          put(key, hit); metrics?.sourceCache.inc({ result: 'stale' });
+          const box = staleBox.getStore(); if (box) box.at = Math.min(box.at ?? Infinity, hit.at);
+          return hit.value;
+        }
         cache.delete(key); throw err;
       });
-    cache.set(key, { ...(hit || {}), pending });
+    put(key, { ...(hit || {}), pending });
     return pending;
   };
+}
+
+/** Keep the disk cache bounded: files older than 120 days go, then the oldest beyond 4,000. */
+function pruneCache(dir, maxFiles = 4000) {
+  try {
+    if (!existsSync(dir)) return;
+    const files = readdirSync(dir).filter((f) => /^[0-9a-f]{40}\.json/.test(f)).map((f) => ({ p: join(dir, f), t: statSync(join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t);
+    files.forEach((f, i) => { if (i >= maxFiles || Date.now() - f.t > 120 * D) unlinkSync(f.p); });
+  } catch { /* best-effort */ }
 }
 
 // ------------------------------------------------------------------ helpers
@@ -81,9 +122,37 @@ const ll = (lat, lon) => `latitude=${(+lat).toFixed(3)}&longitude=${(+lon).toFix
 const CAL = { ppt: [0.757, 8.54], pet: [0.967, 0.41], tmax: [0.919, 3.48], tmin: [1.037, -1.74], ws: [0.727, 0.5], soil: { a: 5301.8, b: 0.12, p: 3 } };
 const lin = (k, x) => (x == null ? null : Math.max(k === 'tmin' || k === 'tmax' ? -60 : 0, CAL[k][0] * x + CAL[k][1]));
 
+/**
+ * The newest test, completed with the latest value of anything it did not measure from the 30 days before it:
+ * a pH-only check today must not erase the E. coli found yesterday.
+ */
+export function latestTest(tests, now = new Date()) {
+  const all = tests.filter((r) => r.readings).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  if (!all.length) return null;
+  const recent = all.filter((r) => now - new Date(r.created_at) <= 31 * D);
+  if (!recent.length) return all[0];
+  const readings = {};
+  for (const r of recent) for (const [k, v] of Object.entries(r.readings)) if (v != null && v !== '' && readings[k] == null) readings[k] = v;
+  return { ...recent[0], readings };
+}
+
+const HAZARD_NAMES = { arsenic_mg_l: { en: 'arsenic', fr: 'arsenic' }, fluoride_mg_l: { en: 'fluoride', fr: 'fluorure' }, lead_mg_l: { en: 'lead', fr: 'plomb' }, nitrate_mg_l: { en: 'nitrate', fr: 'nitrate' } };
+/** Poisons in the ground do not go away between tests: the latest value of each counts for a year, until a newer one replaces it. */
+export function standingChemistry(tests, now = new Date()) {
+  const out = {};
+  for (const r of tests.filter((x) => x.readings && now - new Date(x.created_at) <= 366 * D).sort((a, b) => b.created_at.localeCompare(a.created_at)))
+    for (const p of Object.keys(HAZARD_NAMES)) if (out[p] == null && r.readings[p] != null && r.readings[p] !== '') out[p] = r.readings[p];
+  return out;
+}
+
 const WATERBORNE = /cholera|diarrh|typhoid|hepatitis e\b|shigell|dysentery|acute watery/i;
 
-export function createEngine({ getJSON = createFetcher(), now = () => new Date(), model = loadModel() } = {}) {
+/**
+ * who: may WHO data be used (its licence excludes commercial use). model: null runs without the chemistry
+ * model. In both cases the signal is absent, the confidence drops, and nothing is made up in its place.
+ */
+export function createEngine({ getJSON = createFetcher(), now = () => new Date(), model = loadModel(), who = true, metrics = null,
+  overpass = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'] } = {}) {
   const tick = () => { const t = now(); return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate())); };
 
   // ---------------------------------------------------------------- SENSE: point sources
@@ -145,7 +214,8 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
     const res = { iso3, name: countryName(iso3) };
     const got = await Promise.allSettled(Object.entries(WB).map(async ([k, code]) => [k, (await worldBankAll(code))[iso3] || null]));
     for (const g of got) if (g.status === 'fulfilled') res[g.value[0]] = g.value[1];
-    try {
+    if (got.every((g) => g.status === 'rejected')) throw got[0].reason;   // nothing answered: say so in `sources`
+    if (who) try {
       const j = await getJSON(`https://ghoapi.azureedge.net/api/CHOLERA_0000000001?$filter=SpatialDim%20eq%20'${iso3}'&$orderby=TimeDim%20desc&$top=1`, { ttl: 7 * D });
       const r = j.value?.[0]; res.cholera_reported = r ? { year: r.TimeDim, cases: r.NumericValue } : null;
     } catch { res.cholera_reported = undefined; }
@@ -181,8 +251,8 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
     return rows;
   }
   function chemistryFor(row) {
-    const { prediction, credibility } = predict({ ppt: row.ppt, pet: row.pet, tmax: row.tmax, tmin: row.tmin, ws: row.ws, soil: row.soil }, model);
-    return { prediction, credibility };
+    try { return predict({ ppt: row.ppt, pet: row.pet, tmax: row.tmax, tmin: row.tmin, ws: row.ws, soil: row.soil }, model); }
+    catch (e) { if (e.code !== 'MODEL_INVALID_OUTPUT') throw e; metrics?.modelInvalid.inc(); return null; }   // no estimate is better than a wrong one
   }
 
   // ---------------------------------------------------------------- the whole pipeline for one point
@@ -194,7 +264,7 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
     const run = async (id, label, fn) => {
       const s = Date.now();
       emit({ type: 'source', id, label, state: 'start' });
-      try { const v = await fn(); const r = { id, label, ok: true, ms: Date.now() - s }; sources.push(r); emit({ type: 'source', state: 'done', ...r }); return v; }
+      try { const box = {}, v = await staleBox.run(box, fn); const r = { id, label, ok: true, ms: Date.now() - s, ...(box.at ? { stale_hours: Math.round((Date.now() - box.at) / H) } : {}) }; sources.push(r); emit({ type: 'source', state: 'done', ...r }); return v; }
       catch (e) { const r = { id, label, ok: false, ms: Date.now() - s, error: String(e.message || e).slice(0, 120) }; sources.push(r); emit({ type: 'source', state: 'done', ...r }); return null; }
     };
     emit({ type: 'stage', stage: 'sense' });
@@ -210,8 +280,8 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
       run('ensemble', 'GFS 31-member rain ensemble', () => rainEnsemble(lat, lon)),
       run('glofas_hist', 'GloFAS river discharge, 10 years', async () => { const c = await cellP; return riverHistory(c.lat, c.lon); }),
       run('glofas_fc', 'GloFAS 30-day discharge forecast', async () => { const c = await cellP; return riverForecast(c.lat, c.lon); }),
-      run('worldbank_who', 'World Bank WDI + WHO GHO', () => country(place?.iso3)),
-      run('who_don', 'WHO Disease Outbreak News', () => outbreakNews()),
+      run('worldbank_who', who ? 'World Bank WDI + WHO GHO' : 'World Bank WDI', () => country(place?.iso3)),
+      who ? run('who_don', 'WHO Disease Outbreak News', () => outbreakNews()) : null,
       run('gdacs', 'GDACS flood alerts', () => floodAlerts()),
     ]);
     const today = iso(tick());
@@ -246,14 +316,14 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
 
     emit({ type: 'stage', stage: 'predict', signals: { rain7d, rainNorm7d, river } });
     // PREDICT: chemistry from the latest whole month of climate
-    const months = arch ? monthlyClimate(arch) : [];
-    const chemMonthly = months.map((m) => ({ month: m.month, ...chemistryFor(m) }));
+    const months = arch && model ? monthlyClimate(arch) : [];
+    const chemMonthly = months.map((m) => ({ month: m.month, ...chemistryFor(m) })).filter((m) => m.prediction);
     const lastChem = chemMonthly.at(-1) || null;
     const satWqi = lastChem ? wqiOf(lastChem.prediction) : null;
 
     emit({ type: 'stage', stage: 'verify', chemistry: lastChem && { ...lastChem.prediction, credibility: lastChem.credibility, wqi: satWqi } });
     // VERIFY: a recent community field test outranks every model
-    const ft = fieldTests.filter((r) => r.readings).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] || null;
+    const ft = latestTest(fieldTests, tick());
     const ftDays = ft ? Math.max(0, Math.floor((tick() - new Date(ft.created_at)) / D)) : null;
     const ftUsable = ft && ftDays <= 30;
     const ftWqi = ft ? wqiOf(ft.readings) : null;
@@ -265,6 +335,14 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
     const inputs = { wqi: ftUsable && ftWqi.score != null ? ftWqi.score : satWqi?.score ?? null, ecoli: ftUsable ? ft.readings.ecoli_cfu_100ml ?? null : null,
       rain7d, rainNorm7d, sanitation, outbreakSignal, anomaly, daysSinceTest: ft ? ftDays : null, sourceType };
     const score = safetyScore(inputs);
+    // a measured poison outranks every average, and is named first
+    const hazards = chemicalHazards(standingChemistry(fieldTests, tick()));
+    if (hazards.length) {
+      score.level = 'unsafe'; score.advice = ADVICE.unsafe; score.hazards = hazards; score.score = Math.min(score.score, 20);
+      score.drivers = [...hazards.map((h) => { const n = HAZARD_NAMES[h.parameter]; return { factor: 'chemical', impact: 100, en: `${n.en} ${h.value} mg/L: above the health limit of ${h.limit}`, fr: `${n.fr} ${h.value} mg/L : au-dessus de la limite sanitaire de ${h.limit}` }; }), ...score.drivers];
+    }
+    metrics?.assess.inc({ level: score.level, confidence: score.confidence });
+    if (lastChem) { metrics?.modelSupport.observe(lastChem.credibility.support); for (const f of lastChem.credibility.outside) metrics?.modelOutside.inc({ feature: f }); }
     emit({ type: 'stage', stage: 'act' });
     if (outbreakSignal && score.drivers.some((d) => d.factor === 'outbreak')) {
       const d = score.drivers.find((x) => x.factor === 'outbreak');
@@ -303,7 +381,7 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
       }
     }
 
-    const nearest = nearestTrainingSite(lat, lon, model);
+    const nearest = model ? nearestTrainingSite(lat, lon, model) : null;
     const cred = lastChem?.credibility;
     return {
       lat, lon, name, as_of: new Date().toISOString(), country: place, generated_ms: Date.now() - t0,
@@ -317,6 +395,7 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
           note: 'Spectral bands are not yet read live, so they use training medians; inputs outside the South African training range are listed.' } } : null,
       chemistry_monthly: chemMonthly.slice(-12).map((c) => ({ month: c.month, ...Object.fromEntries(Object.entries(c.prediction).map(([k, v]) => [k, round(v, 1)])) })),
       forecast, history,
+      model_version: lastChem ? model.version : null,
       sources,
     };
   }
@@ -329,7 +408,7 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
   async function waterPoints(lat, lon, radius = 3000) {   // mapped water points from OpenStreetMap (Overpass, with mirrors)
     const qry = `[out:json][timeout:20];(node[amenity=drinking_water](around:${radius},${lat},${lon});node[man_made=water_well](around:${radius},${lat},${lon});node[natural=spring](around:${radius},${lat},${lon});node[man_made=water_tap](around:${radius},${lat},${lon});node[amenity=water_point](around:${radius},${lat},${lon}););out 80;`;
     let last;
-    for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter']) {
+    for (const host of overpass) {
       try {
         const j = await getJSON(host, { method: 'POST', body: `data=${encodeURIComponent(qry)}`, headers: { 'content-type': 'application/x-www-form-urlencoded' }, ttl: 7 * D, timeoutMs: 25000 });
         return (j.elements || []).map((e) => ({ id: e.id, lat: e.lat, lon: e.lon, kind: e.tags?.amenity || e.tags?.man_made || e.tags?.natural, name: e.tags?.name || null,
@@ -340,12 +419,12 @@ export function createEngine({ getJSON = createFetcher(), now = () => new Date()
   }
 
   async function world() {   // layers for the globe
-    const [basic, san, news, floods] = await Promise.allSettled([worldBankAll(WB.water_basic), worldBankAll(WB.sanitation_basic), outbreakNews(), floodAlerts()]);
+    const [basic, san, news, floods] = await Promise.allSettled([worldBankAll(WB.water_basic), worldBankAll(WB.sanitation_basic), who ? outbreakNews() : [], floodAlerts()]);
     const v = (p) => (p.status === 'fulfilled' ? p.value : null);
     const byNum = (m) => m && Object.fromEntries(Object.entries(m).map(([k, x]) => [numericOf(k), { ...x, iso3: k }]).filter(([k]) => k));
     return { water_basic: v(basic), sanitation_basic: v(san), water_basic_by_numeric: byNum(v(basic)), sanitation_by_numeric: byNum(v(san)), outbreaks: (v(news) || []).filter((n) => n.waterborne).slice(0, 30), floods: v(floods) || [],
-      train_sites: model.train_sites, model: { metrics: model.metrics.cv_by_location, n_train_rows: model.metrics.n_train_rows, importance: model.importance },
-      sources: { worldbank: basic.status === 'fulfilled', who_don: news.status === 'fulfilled', gdacs: floods.status === 'fulfilled' } };
+      train_sites: model?.train_sites || [], model: model ? { metrics: model.metrics.cv_by_location, n_train_rows: model.metrics.n_train_rows, importance: model.importance } : null,
+      sources: { worldbank: basic.status === 'fulfilled', who_don: who && news.status === 'fulfilled', gdacs: floods.status === 'fulfilled' } };
   }
 
   return { assess, search, waterPoints, world, getJSON };

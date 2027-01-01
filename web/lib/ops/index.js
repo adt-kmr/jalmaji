@@ -218,7 +218,7 @@ export function createOps({ pilot, audit = null, now = () => Date.now(), seed = 
     const ap = W.approvals.find((a) => a.id === apId);
     if (!ap) return null;
     W.approvals = W.approvals.filter((a) => a !== ap);
-    audit?.add({ kind: 'ops-approval', approval: ap.id, site: ap.site, action: ap.action.id, decision: ok ? 'approved' : 'rejected', by: who, sim_time: new Date(W.t).toISOString() });
+    Promise.resolve(audit?.add({ kind: 'ops-approval', approval: ap.id, site: ap.site, action: ap.action.id, decision: ok ? 'approved' : 'rejected', by: who, sim_time: new Date(W.t).toISOString() })).catch(() => {});
     if (ok) execute(ap.site, ap.action, { by: who });
     else { say(ap.site, 'execute', 'info', `Rejected by ${who}: ${ap.action.label}.`); W.actions.push({ site: ap.site, action: ap.action, t: W.t, status: 'rejected' }); }
     return { ok: true };

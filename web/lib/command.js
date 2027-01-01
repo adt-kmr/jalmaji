@@ -64,7 +64,7 @@ const gauss = (r) => Math.sqrt(-2 * Math.log(r() || 1e-9)) * Math.cos(2 * Math.P
 const L = (en, fr) => ({ en, fr });
 const LVL_FR = { safe: 'sûr', caution: 'prudence', boil: 'à bouillir', unsafe: 'dangereux' };
 
-export function createCommand({ pilot, getJSON, now = () => new Date() }) {
+export function createCommand({ pilot, getJSON, now = () => new Date(), overpass = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'] }) {
   // ---------------------------------------------------------------- live inputs
   const allHubs = (pads = []) => [...HUBS, ...pads.map((p) => PADS[p]).filter(Boolean)];
 
@@ -113,7 +113,7 @@ export function createCommand({ pilot, getJSON, now = () => new Date() }) {
       const names = 'Sanaga|Wouri|Nyong|Bénoué|Benue|Logone|Chari|Mbam|Lom|Ntem|Faro|Vina|Dja|Noun|Mungo|Kadéï|Sangha|Boumba|Djérem';
       const qry = `[out:json][timeout:90];way["waterway"="river"]["name"~"${names}"](1.6,8.4,13.2,16.4);out geom qt;`;
       let last;
-      for (const host of ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter']) {
+      for (const host of overpass) {
         try {
           const j = await getJSON(host, { method: 'POST', body: `data=${encodeURIComponent(qry)}`, headers: { 'content-type': 'application/x-www-form-urlencoded' }, ttl: 365 * D, timeoutMs: 95000 });
           if (!j.elements) throw new Error('Overpass returned no elements');
