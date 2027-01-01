@@ -10,7 +10,7 @@ import { type JobContext, type JobProcess, ServerOptions, cli, defineAgent, llm,
 import * as google from '@livekit/agents-plugin-google';
 import * as livekit from '@livekit/agents-plugin-livekit';
 import * as silero from '@livekit/agents-plugin-silero';
-import { BackgroundVoiceCancellation, BackgroundVoiceCancellationTelephony } from '@livekit/noise-cancellation-node';
+import { BackgroundVoiceCancellation, TelephonyBackgroundVoiceCancellation } from '@livekit/noise-cancellation-node';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -98,7 +98,7 @@ export default defineAgent({
     await session.start({
       agent: new WaterAgent(jm, user),
       room: ctx.room,
-      inputOptions: { noiseCancellation: isPhone ? BackgroundVoiceCancellationTelephony() : BackgroundVoiceCancellation() },
+      inputOptions: { noiseCancellation: isPhone ? TelephonyBackgroundVoiceCancellation() : BackgroundVoiceCancellation() },
     });
     const lang = process.env.VOICE_DEFAULT_LANG === 'fr' ? 'fr' : 'en';
     await session.generateReply({ instructions: `Greet the caller with: "${GREETING[lang]}" Then, in one short sentence in the other language, say they can also speak ${lang === 'fr' ? 'English' : 'French'}.` });
@@ -106,7 +106,8 @@ export default defineAgent({
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const missing = REQUIRED.filter((k) => !process.env[k]);
+  // the image build downloads the turn-detection files; that needs no account
+  const missing = process.argv.includes('download-files') ? [] : REQUIRED.filter((k) => !process.env[k]);
   if (missing.length) {
     console.error(`[aquora-voice] missing ${missing.join(', ')} in .env.local (see .env.example)`);
     process.exit(1);

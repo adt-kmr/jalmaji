@@ -2,6 +2,7 @@
 // Every fact the voice agent speaks comes from here: the same assistant that answers on Telegram,
 // the web chat and the keypad phone line (POST /api/assistant). The voice model only talks.
 // No dependencies, so it runs and is tested without installing LiveKit.
+import { createHmac } from 'node:crypto';
 
 export interface AssistantButton { label: string; action: string }
 export interface AssistantMessage { text: string; buttons?: AssistantButton[][]; location?: boolean; points?: { lat: number; lon: number; title: string }[] }
@@ -13,6 +14,8 @@ export interface AquoraOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** Shared with the server (VOICE_AGENT_TOKEN): proves these calls come from the voice agent. */
+  token?: string;
 }
 
 /** Turns the chat-style reply into something a voice can say: no emoji, no buttons, no bullet marks. */
@@ -31,7 +34,7 @@ export function forVoice(reply: AssistantReply, maxChars = 900): string {
   return text.length > maxChars ? `${text.slice(0, text.lastIndexOf('.', maxChars) + 1 || maxChars)}` : text;
 }
 
-export function createAquora({ baseUrl = process.env.AQUORA_URL ?? 'http://127.0.0.1:3000', fetchImpl = fetch, timeoutMs = 45000 }: AquoraOptions = {}) {
+export function createAquora({ baseUrl = process.env.AQUORA_URL ?? 'http://127.0.0.1:3000', fetchImpl = fetch, timeoutMs = 45000, token = process.env.VOICE_AGENT_TOKEN ?? '' }: AquoraOptions = {}) {
   const root = baseUrl.replace(/\/+$/, '');
 
   async function post(user: string, body: Record<string, unknown>): Promise<AssistantReply> {
@@ -40,7 +43,7 @@ export function createAquora({ baseUrl = process.env.AQUORA_URL ?? 'http://127.0
     try {
       const r = await fetchImpl(`${root}/api/assistant`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...(token ? { 'x-aquora-agent': token } : {}) },
         body: JSON.stringify({ user, channel: 'voice', ...body }),
         signal: ctl.signal,
       });
@@ -51,8 +54,8 @@ export function createAquora({ baseUrl = process.env.AQUORA_URL ?? 'http://127.0
     }
   }
 
-  /** The caller's id on the Aquora side: a hash-like token, never the phone number itself. */
-  const userId = (callerId: string) => `v${[...callerId].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
+  /** The caller's id on the Aquora side: a keyed hash, so nobody can work back from it to the phone number. */
+  const userId = (callerId: string) => `v${createHmac('sha256', token || 'development').update(callerId).digest('hex').slice(0, 40)}`;
 
   return {
     userId,
@@ -69,7 +72,8 @@ export function createAquora({ baseUrl = process.env.AQUORA_URL ?? 'http://127.0
     report: (user: string, kind: ReportKind) => post(user, { action: `kind:${kind}` }),
     language: (user: string) => post(user, { action: 'lang' }),
     features: async () => {
-      const r = await fetchImpl(`${root}/api/assistant/features`);
+      const r = await fetchImpl(`${root}/api/assistant/features`, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) throw new Error(`Aquora answered ${r.status}`);
       return (await r.json()) as { features: { command: string; title: { en: string; fr: string } }[] };
     },
   };
