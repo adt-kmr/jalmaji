@@ -21,7 +21,7 @@ jobs:
       - id: name
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}/web" >> "$GITHUB_OUTPUT"
       - id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with: { context: ., file: web/Dockerfile, push: true, sbom: true, provenance: mode=max, tags: "${{ steps.name.outputs.name }}:${{ github.ref_name }}" }
       - id: ref
         env: { IMAGE: "${{ steps.name.outputs.name }}@${{ steps.build.outputs.digest }}" }
