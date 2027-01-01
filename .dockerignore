@@ -1,13 +1,17 @@
+# allow-list: only what the images need can enter a build
+*
+!web
+!api
+!aquora
+!data/cameroon
+!models/water_quality.metrics.json
+!requirements-api.lock
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.md
 **/node_modules
 **/__pycache__
-**/.pytest_cache
-**/.ipynb_checkpoints
-.git
-.venv
+**/.env*
 web/data-runtime
-models/*.joblib
-research
-
-# Competition submission (private)
-submission/
-Project Submission Guidelines.pdf
+web/test
+web/coverage

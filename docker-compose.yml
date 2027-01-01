@@ -1,26 +1,30 @@
+# Local development: the full platform on http://localhost:3000. For servers see deploy/compose.yml.
+#   docker compose up --build            web + database
+#   docker compose --profile ml up       also the Python model API
+# E-mails are not sent locally: sign-up links appear in `docker compose logs web`.
 services:
-  api:
-    build:
-      context: .
-      dockerfile: Dockerfile.api
-    environment:
-      CORS_ORIGINS: http://localhost:3000
-    ports:
-      - "8000:8000"
+  db:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment: { POSTGRES_USER: aquora, POSTGRES_PASSWORD: aquora, POSTGRES_DB: aquora }   # local only
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "aquora"], interval: 3s, timeout: 3s, retries: 20 }
 
   web:
-    build:
-      context: .
-      dockerfile: web/Dockerfile
+    build: { context: ., dockerfile: web/Dockerfile }
     environment:
-      PORT: 3000
-      ML_API_URL: http://api:8000
-    ports:
-      - "3000:3000"
-    volumes:
-      - web-data:/app/web/data-runtime
-    depends_on:
-      - api
+      NODE_ENV: development
+      DATABASE_URL: postgres://aquora:aquora@db:5432/aquora
+      PUBLIC_URL: http://localhost:3000
+      LLM_URL: ${LLM_URL:-off}
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: [web-data:/data]
+    depends_on: { db: { condition: service_healthy } }
 
-volumes:
-  web-data:
+  api:
+    profiles: [ml]
+    build: { context: ., dockerfile: Dockerfile.api }
+    environment: { AQUORA_ENV: development, DEMO_DATA: "false" }
+    ports: ["127.0.0.1:8000:8000"]
+
+volumes: { db-data: {}, web-data: {} }
