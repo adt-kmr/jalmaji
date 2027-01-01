@@ -1,0 +1,71 @@
+# Every alert names something a person can do; docs/RUNBOOK.md has a section with the same title.
+groups:
+  - name: aquora
+    rules:
+      - alert: ServiceDown
+        expr: up{job="aquora"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations: { summary: "{{ $labels.role }} is not answering" }
+      - alert: HighErrorRate
+        expr: sum(rate(aquora_http_request_seconds_count{status=~"5.."}[5m])) / clamp_min(sum(rate(aquora_http_request_seconds_count[5m])), 0.01) > 0.05 and sum(increase(aquora_http_request_seconds_count{status=~"5.."}[5m])) > 10
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: "More than 5% of requests fail" }
+      - alert: SlowRequests
+        # live assessments wait for public data sources, so they are not judged here
+        expr: histogram_quantile(0.95, sum by (le) (rate(aquora_http_request_seconds_bucket{route=~"/api/v1/(sites|readings|alerts|me)", method="GET"}[10m]))) > 0.5
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: "Console requests are slow (p95 above 0.5 s)" }
+      - alert: DatabaseErrors
+        expr: sum(increase(aquora_db_query_seconds_count{outcome="error"}[5m])) > 20
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: "Database queries are failing" }
+      - alert: JobBacklog
+        expr: max(aquora_jobs_oldest_seconds) > 1800
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: "Background jobs wait more than 30 minutes: alerts to customers are late" }
+      - alert: DeadJobs
+        expr: sum by (kind) (increase(aquora_jobs_total{outcome="dead"}[1h])) > 0
+        labels: { severity: ticket }
+        annotations: { summary: "A {{ $labels.kind }} job failed for good" }
+      - alert: NotificationsFailing
+        expr: sum by (channel) (increase(aquora_notifications_total{outcome="error",channel!="webhook"}[1h])) > 5
+        labels: { severity: page }
+        annotations: { summary: "{{ $labels.channel }} alerts to customers are failing" }
+      - alert: BackupTooOld
+        expr: max(aquora_backup_age_seconds) > 100000 or absent(aquora_backup_age_seconds)
+        for: 1h
+        labels: { severity: page }
+        annotations: { summary: "No verified backup in the last 28 hours" }
+      - alert: SourceFailing
+        expr: sum by (host) (rate(aquora_source_request_seconds_count{outcome!="ok"}[30m])) / clamp_min(sum by (host) (rate(aquora_source_request_seconds_count[30m])), 0.0001) > 0.5
+        for: 1h
+        labels: { severity: ticket }
+        annotations: { summary: "Data source {{ $labels.host }} fails more than half the time" }
+      - alert: PilotDataOld
+        expr: min(aquora_pilot_snapshot_age_seconds) > 28800
+        labels: { severity: ticket }
+        annotations: { summary: "Public pilot data is more than 8 hours old" }
+      - alert: ModelNotLoaded
+        expr: max(aquora_model_loaded) == 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations: { summary: "The chemistry model file could not be loaded" }
+      - alert: ModelInputDrift
+        expr: histogram_quantile(0.5, sum by (le) (rate(aquora_model_support_bucket[1d]))) < 0.3
+        for: 1d
+        labels: { severity: ticket }
+        annotations: { summary: "Most model inputs are outside the training range" }
+      - alert: LoginAttack
+        expr: sum(increase(aquora_auth_events_total{event=~"login_failed|login_locked"}[10m])) > 100
+        labels: { severity: ticket }
+        annotations: { summary: "Many failed sign-ins" }
+      - alert: MemoryHigh
+        expr: process_resident_memory_bytes{job="aquora"} > 750e6
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: "{{ $labels.role }} uses more than 750 MB" }

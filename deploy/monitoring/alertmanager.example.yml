@@ -1,0 +1,5 @@
+# configure.sh writes this for you. By hand: copy to deploy/secrets/alertmanager.yml and fill in your mail account.
+route: { receiver: team, group_by: [alertname], group_wait: 30s, repeat_interval: 12h, routes: [{ matchers: ['severity="page"'], receiver: team, repeat_interval: 1h }] }
+receivers:
+  - name: team
+    email_configs: [{ to: oncall@example.com, from: alerts@example.com, smarthost: "smtp.example.com:587", auth_username: alerts@example.com, auth_password: "REPLACE", send_resolved: true }]
