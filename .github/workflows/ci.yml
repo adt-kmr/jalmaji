@@ -1,32 +1,102 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
+  workflow_call:
+  push: { branches: [main, production] }
   pull_request:
+  schedule: [{ cron: "17 3 * * 1" }]   # weekly: new vulnerabilities appear without any change here
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
-  python:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: pip install -e ".[xgboost,api,dev]"
-      - run: ruff check aquora api scripts tests
-      - run: pytest -q
-
   web:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    env: { TEST_DATABASE_URL: "postgres://postgres:test@127.0.0.1:5432/postgres" }
+    defaults: { run: { working-directory: web } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npm install --no-audit --no-fund
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
       - run: npm test
+      - run: npm run model:verify
+      - run: npm audit --audit-level=high
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements-api.lock --require-hashes
+      - run: pip install pytest httpx ruff pip-audit
+      - run: ruff check aquora api scripts tests
+      - run: pytest -q
+      - run: pip-audit -r requirements-api.lock --require-hashes --disable-pip
+
+  voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: voice } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm, cache-dependency-path: voice/package-lock.json }
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.0 git /repo --redact --no-banner
+
+  stack:   # the real images, started like production, with a customer's journey, a backup and a restore
+    needs: [web, python]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -f web/Dockerfile -t aquora-web:ci .
+      - run: docker build -f Dockerfile.api -t aquora-ml:ci .
+      - name: Scan images
+        run: |
+          for i in aquora-web:ci aquora-ml:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.68.1 image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --quiet "$i"
+          done
+      - name: Lint scripts and validate monitoring
+        run: |
+          docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.11.0 deploy/deploy.sh deploy/server-setup.sh deploy/configure.sh deploy/release.sh deploy/check.sh deploy/backup/backup.sh deploy/backup/restore.sh deploy/backup/entrypoint.sh
+          docker run --rm --entrypoint promtool -v "$PWD/deploy/monitoring:/m:ro" prom/prometheus:v3.8.0 check rules /m/rules.yml
+      - name: Start like production
+        run: |
+          bash .github/ci-env.sh
+          cd deploy
+          bash deploy.sh aquora-web:ci
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Smoke test and customer journey
+        env: { NODE_TLS_REJECT_UNAUTHORIZED: "0" }   # Caddy's own certificate for localhost
+        run: |
+          node web/scripts/smoke.js https://localhost
+          node web/scripts/e2e.js https://localhost http://127.0.0.1:8025
+      - name: Backup and restore
+        working-directory: deploy
+        env: { AQUORA_IMAGE: "aquora-web:ci" }
+        run: |
+          docker compose exec -T backup backup.sh
+          docker compose exec -T backup sh -c 'restore.sh "$(ls /backups | grep "enc$" | tail -1)" restored'
+      - if: failure()
+        working-directory: deploy
+        env: { AQUORA_IMAGE: "aquora-web:ci" }
+        run: docker compose logs --tail 150
