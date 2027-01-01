@@ -21,7 +21,7 @@ jobs:
     defaults: { run: { working-directory: web } }
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci --ignore-scripts
       - run: npm run lint
@@ -48,7 +48,7 @@ jobs:
     defaults: { run: { working-directory: voice } }
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm, cache-dependency-path: voice/package-lock.json }
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
@@ -83,7 +83,7 @@ jobs:
           bash .github/ci-env.sh
           cd deploy
           bash deploy.sh aquora-web:ci
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - name: Smoke test and customer journey
         env: { NODE_TLS_REJECT_UNAUTHORIZED: "0" }   # Caddy's own certificate for localhost
