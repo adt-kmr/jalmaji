@@ -7,7 +7,45 @@ Aquora exposes two HTTP APIs:
 
 The web app can proxy the intelligence API under `/api/ml/*` when `ML_API_URL` is set.
 
+## Customer API (`/api/v1`)
+
+Create a key under Settings > API keys and send `Authorization: Bearer aq_…`. A *read* key reads; a *write* key can also add tests. Calls count against the plan, per minute and per month.
+
+```bash
+curl https://DOMAIN/api/v1/readings -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
+  -d '{"site_id":"…","readings":{"ph":7.1,"ecoli_cfu_100ml":0},"method":"lab","client_id":"lims-2027-00042"}'
+```
+
+Success is `{"success":true,"data":…}`. Failure is `{"success":false,"error":{"code","message","details","request_id"}}` with codes such as `VALIDATION_ERROR` (400), `UNAUTHENTICATED` (401), `PLAN_LIMIT` (402), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `RATE_LIMITED` (429) and `DATABASE_UNAVAILABLE` (503). Wait and repeat after 429 and 503. Send your own `client_id` (8–64 letters, digits, `-`, `_`) with each test: repeating it never stores a second one.
+
+| Method | Path | Key | |
+|---|---|---|---|
+| GET | `/sites`, `/sites/:id` | read | Water points with status; one with its history |
+| GET | `/readings?site_id=&status=&from=&to=&limit=&cursor=` | read | Tests, newest first. Pass the returned cursor for the next page |
+| POST | `/readings` | write | Adds a test. It waits for review by an analyst |
+| GET | `/alerts?status=open` | read | |
+| GET | `/assess?lat=&lon=&source_type=` | read | Live assessment of any place; takes seconds |
+| POST | `/check` | read | Judges values without storing: `{"readings":{…},"standard":"bis"}` |
+| GET | `/reports/compliance?from=&to=&format=json\|csv` | read | Team plan and above |
+| GET | `/plans`, `/standards` | none | |
+
+Everything else under `/api/v1` (accounts, team, channels, billing) belongs to the console and needs a signed-in person.
+
+### Webhooks
+
+Events `alert.opened`, `alert.escalated` and `alert.resolved` arrive as JSON with `X-Aquora-Event-Id` and `X-Aquora-Signature: t=<unix>,v1=<hex>`. Verify before trusting:
+
+```js
+const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(header) ?? [];
+const want = crypto.createHmac('sha256', secret).update(`${t}.${rawBody}`).digest('hex');
+const ok = v1 && Math.abs(Date.now() / 1000 - t) < 300 && crypto.timingSafeEqual(Buffer.from(v1), Buffer.from(want));
+```
+
+Answer 2xx within 10 seconds. Failures are repeated up to five times, so ignore ids you have already seen.
+
 ## Web API (`http://localhost:3000`)
+
+The original public API. Its paths and answers have not changed, except: tests from the public are marked unreviewed, notes and positions are not returned, and in production `/api/ml/*` and the simulation consoles need staff rights.
 
 | Method | Path | Description |
 |---|---|---|

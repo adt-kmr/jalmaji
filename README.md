@@ -10,7 +10,7 @@
 
 [![SDG 6](https://img.shields.io/badge/UN%20SDG-6%20Clean%20Water%20%26%20Sanitation-26BDE2)](https://sdgs.un.org/goals/goal6)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
-![Node](https://img.shields.io/badge/node-20%2B-339933)
+![Node](https://img.shields.io/badge/node-22%2B-339933)
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![Languages](https://img.shields.io/badge/UI-English%20%C2%B7%20Fran%C3%A7ais-0b7285)
@@ -35,6 +35,16 @@ The pilot follows **16 real water points in all 10 regions of Cameroon**, refres
 
 > 📄 **The full project brief is in [PROJECT_BRIEF.md](PROJECT_BRIEF.md).** It covers the problem statement, solution and MVP, data, AI models and honest metrics, tech stack, business model and the X-factor.
 
+## The product
+
+Organisations sign up at `/app`, add their water points, record tests, get e-mail, SMS or webhook alerts and export IS 10500 or WHO reports. The public pilot, chat and phone line work as before.
+
+```bash
+docker compose up --build      # everything on http://localhost:3000; sign-up links appear in the log
+```
+
+**Start here:** [what is finished and what is not](docs/PRODUCTION_READINESS.md) · [putting it on a server](docs/DEPLOYMENT.md) · [all documents](docs/README.md)
+
 ## What's inside
 
 | Part | What it does | Where |
@@ -58,7 +68,7 @@ The pilot follows **16 real water points in all 10 regions of Cameroon**, refres
 
 ## Quick start
 
-**Requirements:** Python 3.10+ and Node.js 20+.
+**Requirements:** Python 3.10+ and Node.js 22+.
 
 ```bash
 # 1. Python: core package, API and tests
@@ -85,16 +95,16 @@ The exported model is committed, so step 4 works without steps 1–3. The first 
 Run everything with Docker instead:
 
 ```bash
-docker compose up --build      # web on :3000, API on :8000
+docker compose --profile ml up --build      # with the Python API on :8000
 ```
 
 ### Tests
 
 ```bash
-pytest                 # 29 Python tests: features, WQI, safety rules, models, allocation, API
-cd web && npm test     # 43 Node tests: JS↔Python model parity, Safety Score rules, live engine (offline fixtures), API, phone line, drone agents,
+pytest                 # 34 Python tests: features, WQI, safety rules, models, allocation, API
+cd web && npm test     # 87 Node tests (TEST_DATABASE_URL needed, see docs/TESTING.md): JS↔Python model parity, Safety Score rules, live engine (offline fixtures), API, phone line, drone agents,
                        #   water-use guidance, assistant, Telegram (fake Bot API), Ops agents (replayed scenarios)
-cd voice && npm test   # 4 tests for the voice agent's Aquora client (no install needed)
+cd voice && npm test   # 4 tests for the voice agent's Aquora client 
 ```
 
 ## The pages
@@ -138,6 +148,7 @@ Aquora/
 ├── aquora/                 Python package: features, WQI, safety score, models, allocation, Cameroon pilot
 ├── api/                     FastAPI intelligence service (/v1/...)
 ├── web/                     Node.js web app (server, offline assessment, static pages, EN/FR, assistant, Telegram, Ops agents)
+├── deploy/                  Production: compose, Caddy, backup, monitoring, deploy script
 ├── voice/                   Voice agent (LiveKit + realtime model), grounded on the web app's assistant
 ├── scripts/                 train_water_quality.py, build_cameroon_demo.py
 ├── data/
@@ -169,6 +180,7 @@ These scores are modest. They are the reason Aquora treats satellite estimates a
 ## Documentation
 
 - [PROJECT_BRIEF.md](PROJECT_BRIEF.md): problem statement, solution, MVP, AI, tech stack, business model, X-factor, roadmap
+- [docs/README.md](docs/README.md): index of all documents, by task
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how data flows from pixels to an SMS
 - [docs/API.md](docs/API.md): REST endpoints for the web app and the intelligence API
 - [docs/MODEL_CARD.md](docs/MODEL_CARD.md): models, metrics, limits and intended use

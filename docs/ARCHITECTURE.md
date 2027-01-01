@@ -1,6 +1,50 @@
 # Architecture
 
-How Aquora turns pixels, rain, field tests and clinic reports into a plain-language alert.
+How Aquora turns pixels, rain, field tests and clinic reports into a plain-language alert. Reasons for the main choices: [adr/](adr/README.md).
+
+## Platform (accounts, customers, operations)
+
+```mermaid
+flowchart LR
+  B[Browser, phone, API client] -->|https| C[Caddy: TLS, size limit]
+  C --> W[web: pages, /api, /api/v1]
+  W --> P[(PostgreSQL)]
+  K[worker: jobs] --> P
+  K --> S[Public data sources]
+  W --> S
+  K --> N[E-mail, SMS, webhooks]
+  R[Stripe, Razorpay] -->|signed events| C
+  D[backup: daily, verified, encrypted] --> P
+  M[Prometheus, Alertmanager, Grafana] -.-> W & K
+```
+
+Layers in `web/lib`: `core/` (configuration, logs, errors, crypto, HTTP), `db/` (pool, transactions, migrations), `saas/` (`routes` validates and authorises, `service` holds the rules, `jobs`, `notify`, `billing` talk to the outside), and the original engine (`live`, `risk`, `assess`, `xgb`), which knows nothing about customers.
+
+**A bad test becomes an alert**
+
+```mermaid
+sequenceDiagram
+  Tester->>web: POST /api/v1/readings
+  web->>PostgreSQL: one transaction: test, alert, job "notify", audit entry
+  web-->>Tester: 201 with the verdict
+  worker->>PostgreSQL: claim job
+  worker->>Channel: e-mail, SMS or signed webhook
+  Note over worker: failure: retry with back-off, then "dead" and an alert to the operator
+```
+
+**When something fails**
+
+| Dependency | Timeout and retry | What happens |
+|---|---|---|
+| PostgreSQL | 5 s connect, 10 s query | 503 with a clear message; public pages continue from memory |
+| A public data source | Per source, bounded retries, cache | The assessment continues and says how many sources answered; repeated once after 30 minutes |
+| All sources | | The last assessment stays, marked with its age. Never "safe" by default |
+| Chemistry model | Checksum at start | Assessment without chemistry |
+| E-mail, SMS, webhook | 10–20 s, 5 attempts | Dead job, alert to the operator |
+| Payment provider | 7 days of grace | Then the free limits; no data is deleted |
+| Language model | 25 s | Rules answer |
+| Worker crash | 10 min lease | Another attempt picks the job up |
+| Wrong configuration | | The process does not start |
 
 ## Live pipeline (web app)
 
@@ -86,7 +130,7 @@ Human in the loop by autonomy level: *advisory* (everything waits), *supervised*
 | `api/` | Stateless FastAPI service. It loads the model and the snapshot lazily. |
 | `web/app.js` | Express server: JSON API, validation, rate limit, CSP, static pages, optional proxy to the ML API. |
 | `web/lib/assess.js` | JS port of the WQI and the hard safety rules, shared by the server and the offline Field Kit. Tests keep it in step with Python. |
-| `web/lib/store.js` | Append-only JSON store with atomic writes (stand-in for PostgreSQL). |
+| `web/lib/store.js` | Public records: PostgreSQL, or a JSON file in local development without a database. |
 | `web/lib/live.js` | Live engine: public-data fetchers (rate-limited, retried, cached on disk), bias correction, river snapping, the four pipeline stages, event streaming. |
 | `web/lib/xgb.js` | Evaluates the exported XGBoost trees (float32 comparisons, as in xgboost) and reports credibility. |
 | `web/lib/risk.js` | JS port of `aquora/risk.py` (kept in step by tests), with a WHO-outbreak signal and the surface-water rule. |
@@ -116,8 +160,7 @@ Human in the loop by autonomy level: *advisory* (everything waits), *supervised*
 
 | Today | Production |
 |---|---|
-| JSON file store | PostgreSQL + PostGIS |
 | Synthetic pilot series | Scheduled STAC extraction (Planetary Computer) + Field Kit + DHIS2 connector |
 | SMS preview | Africa's Talking / Orange SMS API, WhatsApp Business (the assistant is channel-agnostic: a WhatsApp adapter is the size of `telegram.js`) |
 | Simulated Ops devices | Real sensor nodes (turbidity, EC, pH, free chlorine, TLF) and dosing controllers on MQTT; the bus topics stay the same |
-| Single server | Containers (see `docker-compose.yml`) behind a reverse proxy with TLS |
+
