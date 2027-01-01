@@ -50,7 +50,7 @@ export function safetyScore({ wqi = null, ecoli = null, rain7d = null, rainNorm7
   let level = score >= 75 ? 'safe' : score >= 58 ? 'caution' : score >= 40 ? 'boil' : 'unsafe';
   const e = ecoli == null ? null : +ecoli;
   if (e != null && e > 0 && (level === 'safe' || level === 'caution')) level = 'boil';
-  if (e == null && surface && level === 'safe') level = 'caution';   // untested river / lake water is never called safe
+  if (e == null && level === 'safe') level = 'caution';   // no microbiology test: never called safe, whatever the source
   if ((e != null && e >= 100) || (e != null && e > 0 && (outbreakCases14d || 0) >= 5)) level = 'unsafe';
 
   const drivers = Object.entries(comp).map(([k, v]) => [k, (WEIGHTS[k] * v) / (tw || 1)]).sort((a, b) => b[1] - a[1])

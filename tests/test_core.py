@@ -163,3 +163,12 @@ def test_field_tests_have_expected_columns():
     chem = pd.DataFrame({"conductivity_us_cm": [200.0]}, index=[daily.index[0]])
     t = field_tests(site, daily, chem)
     assert {"ph", "turbidity_ntu", "ecoli_cfu_100ml"} <= set(t.columns) and len(t) == 9
+
+
+def test_untested_water_is_never_called_safe():
+    """No microbiology result means nobody can say the water is safe, whatever the climate looks like."""
+    from aquora.risk import safety_score
+
+    good = {"wqi": 100, "rain_7d_mm": 5, "rain_norm_7d_mm": 5, "sanitation_coverage": 1.0, "outbreak_cases_14d": 0, "anomaly": False}
+    assert safety_score(**good).to_dict()["level"] != "safe"
+    assert safety_score(**good, ecoli_cfu_100ml=0, days_since_test=1).to_dict()["level"] == "safe"

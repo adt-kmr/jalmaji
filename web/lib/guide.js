@@ -8,6 +8,8 @@
 // (boiling; household bleach), WHO oral rehydration guidance. Boiling kills germs; it does NOT remove
 // chemicals (nitrate, salt, metals) — the advice changes when chemistry is the problem.
 
+import { HEALTH_LIMITS } from './assess.js';
+
 const T = (en, fr) => ({ en, fr });
 
 export const LEVEL_WORD = {
@@ -107,6 +109,8 @@ function facts(x) {
   const used = ft && sig.field_test.used !== false;
   const chem = [];   // what is chemically wrong, in words people know
   if (used && (ft.nitrate_mg_l ?? 0) > 50) chem.push(T(`too much nitrate (${ft.nitrate_mg_l} mg/L, from fertiliser or latrines)`, `trop de nitrates (${ft.nitrate_mg_l} mg/L, engrais ou latrines)`));
+  const mg = (k, en, fr) => { if (used && (ft[k] ?? 0) > HEALTH_LIMITS[k]) chem.push(T(`contaminated with ${en} (${ft[k]} mg/L)`, `contaminée par ${fr} (${ft[k]} mg/L)`)); };
+  mg('arsenic_mg_l', 'arsenic', "l'arsenic"); mg('fluoride_mg_l', 'fluoride', 'le fluorure'); mg('lead_mg_l', 'lead', 'le plomb');
   if (used && (ft.conductivity_us_cm ?? 0) > 2500) chem.push(T('too salty', 'trop salée'));
   if (used && ft.ph != null && ft.ph < 6) chem.push(T(`too acidic (pH ${ft.ph})`, `trop acide (pH ${ft.ph})`));
   if (used && ft.ph != null && ft.ph > 9.5) chem.push(T(`too alkaline (pH ${ft.ph})`, `trop basique (pH ${ft.ph})`));

@@ -11,7 +11,22 @@ export const PARAMS = {
   free_chlorine_mg_l: { min: 0, max: 20, unit: 'mg/L' },
   dissolved_oxygen_mg_l: { min: 0, max: 25, unit: 'mg/L' },
   water_temp_c: { min: -5, max: 60, unit: '°C' },
+  // chemistry a strip, a comparator or a laboratory reports; not part of the WQI, but see HEALTH_LIMITS
+  arsenic_mg_l: { min: 0, max: 100, unit: 'mg/L' },
+  fluoride_mg_l: { min: 0, max: 1000, unit: 'mg/L' },
+  lead_mg_l: { min: 0, max: 100, unit: 'mg/L' },
+  iron_mg_l: { min: 0, max: 1000, unit: 'mg/L' },
+  manganese_mg_l: { min: 0, max: 1000, unit: 'mg/L' },
+  tds_mg_l: { min: 0, max: 100000, unit: 'mg/L' },
+  hardness_mg_l: { min: 0, max: 20000, unit: 'mg/L' },
+  chloride_mg_l: { min: 0, max: 100000, unit: 'mg/L' },
 };
+
+// WHO health-based guideline values. Above any of these the water is "do not drink": boiling and chlorine
+// do not remove chemicals, so an average must never hide them.
+export const HEALTH_LIMITS = { arsenic_mg_l: 0.01, fluoride_mg_l: 1.5, lead_mg_l: 0.01, nitrate_mg_l: 50 };
+export const chemicalHazards = (readings) => Object.entries(HEALTH_LIMITS)
+  .filter(([p, max]) => readings?.[p] != null && readings[p] !== '' && +readings[p] > max).map(([p, max]) => ({ parameter: p, value: +readings[p], limit: max }));
 
 const WEIGHTS = {
   ecoli_cfu_100ml: 0.30, turbidity_ntu: 0.15, ph: 0.10, nitrate_mg_l: 0.10, free_chlorine_mg_l: 0.08,
@@ -59,6 +74,7 @@ export function verdict(readings) {
   let level = w.score == null ? 'unknown' : w.score >= 75 ? 'safe' : w.score >= 58 ? 'caution' : w.score >= 40 ? 'boil' : 'unsafe';
   if (e != null && e > 0 && (level === 'safe' || level === 'caution')) level = 'boil';
   if (e != null && e >= 100) level = 'unsafe';
+  if (chemicalHazards(readings).length) level = 'unsafe';
   if (e == null && level === 'safe') level = 'caution'; // no microbiology test → never call it safe
   return { level, wqi: w };
 }
@@ -80,6 +96,7 @@ export function validateReading(body) {
   if (!n) return { ok: false, error: 'Enter at least one measurement' };
   const note = String(body.note || '').slice(0, 500);
   if (note) value.note = note;
+  if (typeof body.client_id === 'string' && /^[\w-]{8,64}$/.test(body.client_id)) value.client_id = body.client_id;   // lets a phone re-send safely
   if (body.lat != null && body.lon != null) {
     const lat = +body.lat, lon = +body.lon;
     if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) value.location = { lat: +lat.toFixed(4), lon: +lon.toFixed(4) };

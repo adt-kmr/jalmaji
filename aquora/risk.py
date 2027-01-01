@@ -139,8 +139,8 @@ def safety_score(
 
     # Hard rules that no average may hide.
     e = ecoli_cfu_100ml
-    if e is None and surface and level == "safe":
-        level = "caution"  # untested river / lake water is never called safe
+    if e is None and level == "safe":
+        level = "caution"  # no microbiology test: never called safe, whatever the source
     if e is not None and e > 0 and level in ("safe", "caution"):
         level = "boil"
     if (e is not None and e >= 100) or (e is not None and e > 0 and (outbreak_cases_14d or 0) >= 5):
